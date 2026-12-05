@@ -9,6 +9,7 @@ export const tag = Date.now().toString(36);
 
 const createdUsers = [];
 const createdSchools = [];
+const createdObjects = [];
 let fails = 0, n = 0;
 
 export const ok = (c, m) => { n++; console.log(c ? 'PASS' : 'FAIL', m); if (!c) fails++; };
@@ -71,9 +72,25 @@ export async function newMember(label, school, coordToken, role) {
 }
 
 export async function finish(name) {
+  for (const [bucket, path] of createdObjects) {
+    await fetch(`${URL_}/storage/v1/object/${bucket}`, { method: 'DELETE', headers: { apikey: SR, Authorization: `Bearer ${SR}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [path] }) });
+  }
   for (const id of createdUsers) await admin(`users/${id}`, 'DELETE');
   if (createdSchools.length) await fetch(`${URL_}/rest/v1/schools?id=in.(${createdSchools.join(',')})`, { method: 'DELETE', headers: { apikey: SR, Authorization: `Bearer ${SR}` } });
   console.log(`cleanup: deleted ${createdUsers.length} users and ${createdSchools.length} schools`);
   console.log(fails ? `${name}: ${fails}/${n} FAILED` : `${name}: ALL ${n} PASSED`);
   if (fails) process.exitCode = 1;
+}
+
+/** Storage: upload bytes as a user. Returns { status }. */
+export async function storageUpload(bucket, path, token, body = 'hello', type = 'text/plain') {
+  const r = await fetch(`${URL_}/storage/v1/object/${bucket}/${path}`, { method: 'POST', headers: { apikey: ANON, Authorization: `Bearer ${token ?? ANON}`, 'Content-Type': type }, body });
+  await r.text();
+  if (r.status === 200) createdObjects.push([bucket, path]);
+  return { status: r.status };
+}
+/** Storage: download as a user. Returns { status, text }. */
+export async function storageDownload(bucket, path, token) {
+  const r = await fetch(`${URL_}/storage/v1/object/authenticated/${bucket}/${path}`, { headers: { apikey: ANON, Authorization: `Bearer ${token ?? ANON}` } });
+  return { status: r.status, text: await r.text() };
 }

@@ -63,6 +63,19 @@ try {
   const sizes = groups.map((g) => members.filter((m) => m.group_id === g.id).length).sort();
   ok(groups.length === 3 && groups[0].name === 'المجموعة 1' && JSON.stringify(sizes) === '[2,2,3]', 'groups are balanced (3/2/2) and named المجموعة 1..3');
   ok((await rpc('auto_group', { p_class: k1.id, p_count: 2 }, tA.token)).json === 7 && await visible(`groups?select=id&class_id=eq.${k1.id}`, tA.token) === 2, 're-distributing replaces the groups');
+  // Late joiner goes to the smallest group (4/3 -> 4/4).
+  const late = await newMember('salate', A.school, A.token, 'student');
+  const lj = (await rpc('join_class', { p_code: k1.code }, late.token)).json;
+  const sizesAfter = await (async () => {
+    const gs = (await rest(`groups?select=id,name&class_id=eq.${k1.id}`, tA.token)).json;
+    const ms = (await rest(`class_members?select=student_id,group_id&class_id=eq.${k1.id}`, tA.token)).json;
+    return { gs, ms, sizes: gs.map((g) => ms.filter((m) => m.group_id === g.id).length).sort() };
+  })();
+  const lateGroup = sizesAfter.ms.find((m) => m.student_id === late.id)?.group_id;
+  ok(JSON.stringify(sizesAfter.sizes) === '[4,4]' && lateGroup && lj.group_name === sizesAfter.gs.find((g) => g.id === lateGroup).name, 'late joiner is placed in the smallest group and told its name');
+  const k3 = (await rpc('create_class', { p_name: 'صف بلا مجموعات' }, tA.token)).json;
+  const nj = (await rpc('join_class', { p_code: k3.code }, late.token)).json;
+  ok(nj.group_name === null && (await rest(`class_members?select=group_id&class_id=eq.${k3.id}`, tA.token)).json[0].group_id === null, 'joining a class without groups leaves the student without a group');
   ok(failed(await rpc('auto_group', { p_class: k1.id, p_count: 0 }, tA.token)) && failed(await rpc('auto_group', { p_class: k1.id, p_count: 21 }, tA.token)), 'group count must be 1..20');
   ok(failed(await rpc('auto_group', { p_class: k1.id, p_count: 2 }, tA2.token)) && failed(await rpc('auto_group', { p_class: k1.id, p_count: 2 }, tB.token)) &&
      failed(await rpc('auto_group', { p_class: k1.id, p_count: 2 }, st[0].token)) && failed(await rpc('auto_group', { p_class: k1.id, p_count: 2 }, A.token)), 'only the class teacher can distribute');
@@ -94,7 +107,7 @@ try {
   await rpc('set_user_disabled', { p_id: tA.id, p_disabled: true }, A.token);
   ok(await visible('classes?select=id', tA.token) === 0 && failed(await rpc('auto_group', { p_class: k1.id, p_count: 2 }, tA.token)), 'disabled teacher sees nothing and cannot manage the class');
   await rpc('set_user_disabled', { p_id: tA.id, p_disabled: false }, A.token);
-  ok(await visible('classes?select=id', tA.token) === 2, 're-enabled teacher sees classes again');
+  ok(await visible('classes?select=id', tA.token) === 3, 're-enabled teacher sees classes again');
 
   ok(failed(await rpc('teaches_class', { p_class: k1.id })) && failed(await rpc('my_classes', {})), 'anon cannot call class functions');
 } finally {

@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase';
 import { SCHOOL_CODE_PATTERN, homePathFor, isActive, normalizeSchoolCode } from '@/lib/auth';
 import { awjErrorCode, type JoinResult, type MyClass } from '@/lib/classes';
 import { cn } from '@/lib/utils';
+import { AssignmentCard } from '@/components/assignment/AssignmentCard';
 
 /** Student home for now (/s/join): join a class by its code + "صفوفي". */
 export default function StudentJoin() {
@@ -36,6 +37,21 @@ export default function StudentJoin() {
     },
   });
 
+  const assignments = useQuery({
+    queryKey: ['student-assignments', profile?.id],
+    enabled: !!profile?.id,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error: e } = await supabase!
+        .from('assignments')
+        .select('id,title,due_at,status,classes(name)')
+        .eq('status', 'published')
+        .order('due_at', { ascending: true });
+      if (e) throw e;
+      return (data ?? []) as unknown as { id: string; title: string; due_at: string; status: 'published'; classes: { name: string } | null }[];
+    },
+  });
+
   const join = useMutation({
     mutationFn: async (c: string) => {
       const { data, error: e } = await supabase!.rpc('join_class', { p_code: c });
@@ -46,6 +62,7 @@ export default function StudentJoin() {
       setJoined(r);
       setCode('');
       void queryClient.invalidateQueries({ queryKey: ['my-classes-student'] });
+      void queryClient.invalidateQueries({ queryKey: ['student-assignments'] });
     },
     onError: (e: Error) => {
       setError(awjErrorCode(e) === 'AWJ_CLASS_NOT_FOUND' ? 'لا يوجد صف بهذا الكود في مدرستك' : 'تعذّر الانضمام، حاول مرة أخرى');
@@ -74,6 +91,24 @@ export default function StudentJoin() {
         </h1>
       </section>
 
+      {(assignments.data ?? []).length > 0 && (
+        <section className="mt-8 animate-rise">
+          <h2 className="mb-3 font-display text-xl font-semibold">واجباتي</h2>
+          <div className="grid gap-2">
+            {(() => {
+              const now = Date.now();
+              const list = assignments.data!;
+              // Open ones first (nearest deadline), then closed ones.
+              const open = list.filter((a) => new Date(a.due_at).getTime() > now);
+              const closed = list.filter((a) => new Date(a.due_at).getTime() <= now).reverse();
+              return [...open, ...closed].map((a) => (
+                <AssignmentCard key={a.id} a={{ ...a, subtitle: a.classes?.name }} as="student" href={`/s/assignments/${a.id}`} />
+              ));
+            })()}
+          </div>
+        </section>
+      )}
+
       {joined && (
         <section data-testid="card-join-success" className="mt-8 flex items-start gap-4 rounded-2xl border border-status-green-border bg-status-green-soft p-5 animate-rise">
           <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-status-green" />
@@ -86,6 +121,7 @@ export default function StudentJoin() {
               {joined.unit_name && <span className="text-muted-foreground"> · {joined.unit_name}</span>}
             </p>
             <p data-testid="text-joined-teacher" className="mt-0.5 text-sm text-muted-foreground">الأستاذ: {joined.teacher_name}</p>
+            {joined.group_name && <p data-testid="text-joined-group" className="mt-0.5 text-sm text-muted-foreground">مجموعتك: {joined.group_name}</p>}
           </div>
         </section>
       )}

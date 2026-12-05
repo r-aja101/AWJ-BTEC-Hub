@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, Redirect, useParams } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Minus, Plus, Shuffle } from 'lucide-react';
+import { AssignmentCard } from '@/components/assignment/AssignmentCard';
+import type { AssignmentStatus } from '@/lib/assignments';
 import { AppHeader, PageShell } from '@/components/shared';
 import { CodeShareCard } from '@/components/shared/CodeShareCard';
 import {
@@ -47,6 +49,18 @@ export default function TeacherClass() {
   const key = ['class', id];
 
   const q = useQuery({ queryKey: key, queryFn: () => fetchClass(id), refetchInterval: 15_000 });
+  const assignments = useQuery({
+    queryKey: ['class-assignments', id],
+    queryFn: async () => {
+      const { data, error } = await supabase!
+        .from('assignments')
+        .select('id,title,due_at,status')
+        .eq('class_id', id)
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return data as { id: string; title: string; due_at: string | null; status: AssignmentStatus }[];
+    },
+  });
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: key });
     void queryClient.invalidateQueries({ queryKey: ['my-classes-teacher'] });
@@ -124,6 +138,33 @@ export default function TeacherClass() {
         </div>
       )}
 
+      <section className="mt-10 animate-rise" style={{ animationDelay: '90ms' }}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-semibold">الواجبات</h2>
+          <Link
+            href={`/t/assignments/new?class=${id}`}
+            data-testid="link-new-assignment"
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            <Plus className="h-4 w-4" />
+            واجب جديد
+          </Link>
+        </div>
+        {assignments.isLoading ? (
+          <div className="h-20 animate-pulse rounded-2xl bg-card" />
+        ) : (assignments.data ?? []).length === 0 ? (
+          <div data-testid="text-no-assignments" className="rounded-2xl border border-dashed border-border p-8 text-center text-muted-foreground">
+            لا واجبات بعد
+          </div>
+        ) : (
+          <div className="grid gap-2 md:grid-cols-2">
+            {assignments.data!.map((a) => (
+              <AssignmentCard key={a.id} a={a} as="teacher" href={a.status === 'draft' ? `/t/assignments/${a.id}/edit` : `/t/assignments/${a.id}`} />
+            ))}
+          </div>
+        )}
+      </section>
+
       <section className="mt-10 animate-rise" style={{ animationDelay: '120ms' }}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl font-semibold">
@@ -196,7 +237,10 @@ export default function TeacherClass() {
         <AlertDialogContent dir="rtl">
           <AlertDialogHeader>
             <AlertDialogTitle>إعادة التوزيع؟</AlertDialogTitle>
-            <AlertDialogDescription>سيتوزّع كل الطلاب من جديد عشوائياً على {groupCount} مجموعات.</AlertDialogDescription>
+            <AlertDialogDescription>
+              سيتوزّع كل الطلاب من جديد عشوائياً على {groupCount} مجموعات،{' '}
+              <strong className="text-status-red">وسيضيع كل نقل يدوي قمت به.</strong>
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2 sm:flex-row-reverse sm:justify-start">
             <AlertDialogAction data-testid="button-confirm-regroup" onClick={() => distribute.mutate()}>

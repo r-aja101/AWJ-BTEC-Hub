@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Redirect, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Plus, Users, X } from 'lucide-react';
+import { ChevronLeft, FilePlus2, Plus, Users, X } from 'lucide-react';
 import { AppHeader, PageShell } from '@/components/shared';
 import { FormField } from '@/components/shared/FormField';
 import { FormAlert, SubmitButton } from '@/components/auth/AuthLayout';
@@ -53,15 +53,27 @@ export default function TeacherHome() {
           <p className="mt-1 text-muted-foreground">صفوفي</p>
         </div>
         {!showForm && (
+          <div className="flex flex-wrap gap-2">
+          {list.length > 0 && (
+            <Link
+              href="/t/assignments/new"
+              data-testid="link-new-assignment"
+              className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <FilePlus2 className="h-4 w-4" />
+              واجب جديد
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setCreating(true)}
             data-testid="button-new-class"
-            className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+            className="inline-flex h-12 items-center gap-2 rounded-xl border border-border px-5 font-semibold transition-colors hover:border-primary/60"
           >
             <Plus className="h-4 w-4" />
             صف جديد
           </button>
+          </div>
         )}
       </section>
 

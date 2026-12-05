@@ -1,0 +1,229 @@
+import { useRef, useState } from 'react';
+import { ChevronDown, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
+import { MAX_CHECKS, MAX_FILE_MB, MAX_QUESTIONS, type SubmissionMode } from '@/lib/assignments';
+import { cn } from '@/lib/utils';
+import type { EditorState, Errors } from './editor-state';
+
+/** Collapsed "خيارات إضافية": questions, checks, late, file, individual/group. */
+export function ExtraOptions({
+  state,
+  errors,
+  open,
+  onOpenChange,
+  onChange,
+}: {
+  state: EditorState;
+  errors: Errors;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onChange: (patch: Partial<EditorState>) => void;
+}) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const shownFile = state.newFile?.name ?? state.file?.name ?? null;
+  const summary = [
+    state.questions.filter((q) => q.trim()).length && `${state.questions.filter((q) => q.trim()).length} أسئلة فهم`,
+    state.checklist.filter((c) => c.trim()).length && `${state.checklist.filter((c) => c.trim()).length} شروط`,
+    state.allowLate && 'يسمح بالتأخير',
+    shownFile && 'ملف',
+    state.mode === 'group' && 'تسليم بالمجموعة',
+  ].filter(Boolean);
+
+  return (
+    <section className="rounded-2xl border border-card-border bg-card">
+      <button
+        type="button"
+        onClick={() => onOpenChange(!open)}
+        aria-expanded={open}
+        data-testid="button-toggle-extras"
+        className="flex w-full items-center justify-between gap-3 p-4 text-start sm:p-5"
+      >
+        <span>
+          <span className="font-display font-semibold">خيارات إضافية</span>
+          {!open && summary.length > 0 && <span className="ms-2 text-sm text-muted-foreground">({summary.join('، ')})</span>}
+        </span>
+        <ChevronDown className={cn('h-5 w-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
+      </button>
+
+      {open && (
+        <div className="flex flex-col gap-6 border-t border-border px-4 pb-5 pt-4 sm:px-5">
+          {/* Submission mode */}
+          <div>
+            <div className="mb-2 text-sm font-medium">التسليم</div>
+            <div className="inline-flex rounded-xl border border-border bg-background p-1">
+              {(['individual', 'group'] as SubmissionMode[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => onChange({ mode: m })}
+                  aria-pressed={state.mode === m}
+                  data-testid={`button-mode-${m}`}
+                  className={cn('h-9 rounded-lg px-4 text-sm transition-colors', state.mode === m ? 'bg-primary font-semibold text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
+                >
+                  {m === 'individual' ? 'فردي' : 'مجموعة'}
+                </button>
+              ))}
+            </div>
+            {errors.mode && <p data-testid="error-mode" className="mt-2 text-xs text-status-red">{errors.mode}</p>}
+          </div>
+
+          {/* Late */}
+          <label className="flex cursor-pointer items-center justify-between gap-4">
+            <span className="text-sm font-medium">السماح بالتسليم بعد الموعد</span>
+            <input
+              type="checkbox"
+              checked={state.allowLate}
+              onChange={(e) => onChange({ allowLate: e.target.checked })}
+              data-testid="checkbox-allow-late"
+              className="h-5 w-5 cursor-pointer accent-[hsl(var(--primary))]"
+            />
+          </label>
+
+          {/* Understanding questions */}
+          <TextList
+            label="أسئلة الفهم"
+            hint="يجيب عنها الطالب عند التسليم"
+            items={state.questions}
+            max={MAX_QUESTIONS}
+            prefix="q"
+            addLabel="سؤال فهم"
+            placeholder="مثال: لماذا اخترت هذا الحل؟"
+            errors={errors}
+            onChange={(questions) => onChange({ questions })}
+          />
+
+          {/* Extra checks */}
+          <TextList
+            label="شروط الفحص"
+            hint="تُفحص قبل أن يسلّم الطالب"
+            items={state.checklist}
+            max={MAX_CHECKS}
+            prefix="c"
+            addLabel="شرط"
+            placeholder="مثال: أرفق صورة للمخطط"
+            errors={errors}
+            onChange={(checklist) => onChange({ checklist })}
+          />
+
+          {/* File */}
+          <div>
+            <div className="mb-2 text-sm font-medium">ملف الواجب</div>
+            <input
+              ref={fileInput}
+              type="file"
+              className="hidden"
+              data-testid="input-assignment-file"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (!f) return;
+                if (f.size > MAX_FILE_MB * 1024 * 1024) return setFileError(`الحد الأقصى ${MAX_FILE_MB} ميغابايت`);
+                setFileError(null);
+                onChange({ newFile: f });
+              }}
+            />
+            {shownFile ? (
+              <div className="flex items-center gap-3 rounded-xl border border-border bg-background px-3 py-2">
+                <FileText className="h-4 w-4 shrink-0 text-primary" />
+                <span data-testid="text-file-name" dir="auto" className="min-w-0 flex-1 truncate text-sm">{shownFile}</span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ newFile: null, file: null })}
+                  aria-label="إزالة الملف"
+                  data-testid="button-remove-file"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:text-status-red"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                data-testid="button-pick-file"
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-dashed border-border px-4 text-sm text-muted-foreground hover:border-primary/60 hover:text-foreground"
+              >
+                <Upload className="h-4 w-4" />
+                اختر ملفاً
+              </button>
+            )}
+            {(fileError || errors.file) && <p data-testid="error-file" className="mt-2 text-xs text-status-red">{fileError || errors.file}</p>}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TextList({
+  label,
+  hint,
+  items,
+  max,
+  prefix,
+  addLabel,
+  placeholder,
+  errors,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  items: string[];
+  max: number;
+  prefix: string;
+  addLabel: string;
+  placeholder: string;
+  errors: Errors;
+  onChange: (items: string[]) => void;
+}) {
+  return (
+    <div>
+      <div className="mb-2 flex items-baseline gap-2">
+        <span className="text-sm font-medium">{label}</span>
+        <span className="text-xs text-muted-foreground">{hint}</span>
+      </div>
+      <div className="flex flex-col gap-2">
+        {items.map((v, i) => (
+          <div key={i}>
+            <div className="flex gap-2">
+              <input
+                value={v}
+                onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value : x)))}
+                placeholder={placeholder}
+                aria-label={`${label} ${i + 1}`}
+                aria-invalid={!!errors[`${prefix}:${i}`]}
+                dir="auto"
+                data-testid={`input-${prefix}-${i}`}
+                className={cn(
+                  'h-11 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/25',
+                  errors[`${prefix}:${i}`] ? 'border-status-red' : 'border-input',
+                )}
+              />
+              <button
+                type="button"
+                onClick={() => onChange(items.filter((_, j) => j !== i))}
+                aria-label="حذف"
+                data-testid={`button-remove-${prefix}-${i}`}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-status-red-soft hover:text-status-red"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+            {errors[`${prefix}:${i}`] && <p className="mt-1 text-xs text-status-red">{errors[`${prefix}:${i}`]}</p>}
+          </div>
+        ))}
+      </div>
+      {items.length < max && (
+        <button
+          type="button"
+          onClick={() => onChange([...items, ''])}
+          data-testid={`button-add-${prefix}`}
+          className="mt-2 inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-primary hover:bg-primary/10"
+        >
+          <Plus className="h-4 w-4" />
+          {addLabel}
+        </button>
+      )}
+    </div>
+  );
+}

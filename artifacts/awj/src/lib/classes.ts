@@ -27,6 +27,7 @@ export interface JoinResult {
   class_name: string;
   unit_name: string | null;
   teacher_name: string;
+  group_name: string | null;
   already_member: boolean;
 }
 
