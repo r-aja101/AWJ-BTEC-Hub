@@ -34,7 +34,10 @@ Arabic (RTL) BTEC platform for teachers and students in Jordan: versioned submis
 - Username logins map to `<username>@users.awj.app` (must match `login_domain` in migration 003 and `LOGIN_EMAIL_DOMAIN` in `src/lib/auth.ts`).
 - `my_role()` is NULL unless approved and not disabled, so RLS built on it hides everything from pending/rejected/disabled users.
 - Profiles/schools are created only by the `handle_new_user` trigger on `auth.users` (from signUp metadata); clients never write them directly.
-- Routes: guest `/` `/login` `/signup?code=` `/signup/school`; `/home` (pending/rejected/disabled, polls every 15s), `/coordinator`, `/t` (teacher), `/s/join` (student).
+- Routes: guest `/` `/login` `/signup?code=` `/signup/school`; `/home` (pending/rejected/disabled, polls every 15s), `/profile`, `/coordinator`, `/t` (teacher), `/s/join` (student).
+- Real schools (مؤتة، الجعفرية، المزار) are created by `pnpm --filter @workspace/scripts run seed-schools` (idempotent). Their coordinators are created by the owner in the Supabase dashboard (email `<username>@users.awj.app`, Auto Confirm ON) and linked with `supabase/admin/link_coordinators.sql`. Never create or store their passwords.
+- `schools.is_demo`: only the judges' demo school is true. Any demo reset must delete ONLY `is_demo = true` schools; real schools must never be touched.
+- `/profile` ("ملفي", opened from the header name): edit name, change password (current password verified by re-sign-in first), coordinator renames school (`update_school_name`).
 - Security tests: `pnpm --filter @workspace/scripts run test:security` (live Supabase; creates and deletes throwaway users).
 
 ## User preferences

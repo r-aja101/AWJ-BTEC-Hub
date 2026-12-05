@@ -21,11 +21,11 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
   );
 }
 
-export function SubmitButton({ loading, children, testId }: { loading: boolean; children: ReactNode; testId: string }) {
+export function SubmitButton({ loading, disabled, children, testId }: { loading: boolean; disabled?: boolean; children: ReactNode; testId: string }) {
   return (
     <button
       type="submit"
-      disabled={loading}
+      disabled={loading || disabled}
       data-testid={testId}
       className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
     >

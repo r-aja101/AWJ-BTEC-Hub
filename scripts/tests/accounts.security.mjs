@@ -1,7 +1,10 @@
 // Live security checks for accounts/approval (milestone 1). Creates throwaway users in Supabase and deletes them.
 // Run: pnpm --filter @workspace/scripts run test:security
 const URL_ = process.env.SUPABASE_URL, ANON = process.env.SUPABASE_ANON_KEY, SR = process.env.SUPABASE_SERVICE_ROLE_KEY;
+import { readFileSync } from 'node:fs';
+import pg from 'pg';
 const D = 'users.awj.app';
+const createdSchools = [];
 const tag = Date.now().toString(36);
 const created = [];
 let fails = 0, n = 0;
@@ -28,6 +31,18 @@ async function rest(path, token, opts = {}) {
 }
 const rpc = (fn, args, token) => rest(`rpc/${fn}`, token, { method: 'POST', body: JSON.stringify(args) });
 const me = async (t) => (await rest('profiles?select=*', t)).json;
+async function signin(email, password = PW) {
+  const r = await fetch(`${URL_}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+  const j = await r.json().catch(() => null);
+  return { status: r.status, token: j?.access_token };
+}
+const service = (path, opts = {}) => fetch(`${URL_}/rest/v1/${path}`, { ...opts, headers: { apikey: SR, Authorization: `Bearer ${SR}`, 'Content-Type': 'application/json', Prefer: 'return=representation', ...(opts.headers || {}) } }).then((r) => r.json());
+// Like Supabase dashboard "Add user": no signup metadata.
+async function dashboardUser(email, confirm = true) {
+  const r = await admin('users', 'POST', { email, password: PW, email_confirm: confirm });
+  if (r.json?.id) created.push(r.json.id);
+  return r;
+}
 const failed = (r) => r.status >= 400;
 
 try {
@@ -36,6 +51,7 @@ try {
   const c2 = await signup(`boss2${tag}@awjtest.com`, { full_name: 'مدير ثاني', school_name: 'مدرسة الاختبار 2' });
   ok(c1.token && c2.token, 'two coordinators sign up and get a session immediately');
   const s1 = (await rest('schools?select=*', c1.token)).json[0], s2 = (await rest('schools?select=*', c2.token)).json[0];
+  createdSchools.push(s1.id, s2.id);
   ok(/^[A-Z2-9]{6}$/.test(s1.code) && s1.id !== s2.id, `each coordinator sees only own school (${s1.code})`);
   ok((await me(c1.token))[0].role === 'coordinator' && (await me(c1.token))[0].approval === 'approved', 'coordinator approved immediately');
 
@@ -105,9 +121,90 @@ try {
   ok((await rpc('i_am_active', {}, o1.token)).json === false, 'rejected user is not active');
 
   ok(failed(await rpc('generate_code', {}, c1.token)) && failed(await rpc('coordinator_school', {}, c1.token)), 'internal functions not callable by clients');
+
+  // ================= real schools: coordinators created in the dashboard + linked by SQL
+  const names = ['مؤتة', 'الجعفرية', 'المزار'];
+  const schools = [];
+  for (const nm of names) {
+    const code = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+    const [row] = await service('schools', { method: 'POST', body: JSON.stringify({ name: `مدرسة الاختبار ${nm} ${tag}`, code }) });
+    createdSchools.push(row.id);
+    schools.push(row);
+  }
+  ok(schools.every((x) => x.is_demo === false), 'new schools are real (is_demo = false) by default');
+
+  const unames = names.map((_, i) => `tcoord${i}${tag}`);
+  const dash = [];
+  for (const u of unames) dash.push(await dashboardUser(`${u}@${D}`));
+  ok(dash.every((r) => r.status === 200), 'dashboard-style user creation (no metadata) succeeds');
+  const prof = await service(`profiles?select=id&id=in.(${dash.map((r) => r.json.id).join(',')})`);
+  ok(prof.length === 0, 'handle_new_user creates no profile for dashboard users');
+  const noProf = await signin(`${unames[0]}@${D}`);
+  ok(noProf.token && (await me(noProf.token)).length === 0 && (await rest('schools?select=id', noProf.token)).json.length === 0, 'unlinked dashboard user can sign in but sees nothing');
+  const unconf = await dashboardUser(`tunconf${tag}@${D}`, false);
+  console.log('  info: sign-in without Auto Confirm ->', (await signin(`tunconf${tag}@${D}`)).status);
+
+  // Run the exact SQL from supabase/admin/link_coordinators.sql with test usernames/codes.
+  const template = readFileSync(new URL('../../supabase/admin/link_coordinators.sql', import.meta.url), 'utf8');
+  const values = unames.map((u, i) => `('${u}', '${schools[i].code}')`).join(', ');
+  const linkSql = template.replace(/\(values .*?\) as v\(/s, `(values ${values}) as v(`);
+  ok(linkSql !== template, 'link SQL template found');
+  const db = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
+  await db.connect();
+  const linked = await db.query(linkSql);
+  const relinked = await db.query(linkSql);
+  await db.end();
+  ok(linked.rowCount === 3 && relinked.rowCount === 3, 'link SQL returns 3 rows and is safe to re-run');
+
+  const co = [];
+  for (const u of unames) co.push((await signin(`${u}@${D}`)).token);
+  ok(co.every(Boolean), 'linked coordinators sign in with username');
+  for (let i = 0; i < 3; i++) {
+    const p = (await me(co[i]))[0];
+    const sc = (await rest('schools?select=id', co[i])).json;
+    ok(p.role === 'coordinator' && p.approval === 'approved' && p.school_id === schools[i].id && sc.length === 1 && sc[0].id === schools[i].id, `school ${names[i]}: coordinator approved and sees only own school`);
+  }
+
+  // A pending user and an approved student in each school.
+  const pend = [], stud = [];
+  for (let i = 0; i < 3; i++) {
+    pend.push(await signup(`tpend${i}${tag}@${D}`, { full_name: 'منتظر', school_code: schools[i].code }));
+    const st = await signup(`tstud${i}${tag}@${D}`, { full_name: 'طالب', school_code: schools[i].code });
+    await rpc('approve_users', { p_ids: [st.id], p_role: 'student' }, co[i]);
+    stud.push(st);
+  }
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      if (i === j) continue;
+      const pair = `${names[i]} -> ${names[j]}`;
+      const seeProfiles = (await rest(`profiles?select=id&school_id=eq.${schools[j].id}`, co[i])).json;
+      const seeSchool = (await rest(`schools?select=id&id=eq.${schools[j].id}`, co[i])).json;
+      ok(seeProfiles.length === 0 && seeSchool.length === 0, `${pair}: sees no profiles or school data`);
+      const appr = await rpc('approve_users', { p_ids: [pend[j].id], p_role: 'teacher' }, co[i]);
+      ok((appr.json === 0 || failed(appr)) &&
+        failed(await rpc('reject_user', { p_id: pend[j].id }, co[i])) &&
+        failed(await rpc('set_user_role', { p_id: stud[j].id, p_role: 'teacher' }, co[i])) &&
+        failed(await rpc('set_user_disabled', { p_id: stud[j].id, p_disabled: true }, co[i])),
+        `${pair}: cannot approve, reject, change role or disable`);
+      ok((await rest(`profiles?select=id&school_id=eq.${schools[j].id}`, stud[i].token)).json.length === 0, `${pair}: student sees nothing of the other school`);
+    }
+  }
+  const after = await service(`profiles?select=approval,role,disabled&id=in.(${[...pend, ...stud].map((x) => x.id).join(',')})`);
+  ok(after.filter((x) => x.approval === 'pending').length === 3 && after.filter((x) => x.role === 'student' && !x.disabled).length === 3, 'no cross-school change actually happened');
+
+  // School rename: own school only, coordinator only.
+  ok((await rpc('update_school_name', { p_name: `مدرسة الاختبار معدلة ${tag}` }, co[0])).status === 204, 'coordinator renames own school');
+  const names2 = await service(`schools?select=id,name&id=in.(${schools.map((x) => x.id).join(',')})`);
+  ok(names2.find((x) => x.id === schools[0].id).name === `مدرسة الاختبار معدلة ${tag}` && names2.filter((x) => x.name.includes('معدلة')).length === 1, '...and only that school changed');
+  ok(failed(await rpc('update_school_name', { p_name: 'اسم جديد' }, stud[0].token)) && failed(await rpc('update_school_name', { p_name: 'اسم جديد' }, pend[0].token)) && failed(await rpc('update_school_name', { p_name: 'اسم جديد' })), 'student, pending user and anon cannot rename a school');
+  ok(failed(await rpc('update_school_name', { p_name: 'x' }, co[0])), 'too-short school name rejected');
+
+  // Password change (as the profile page does it).
+  const pw = await fetch(`${URL_}/auth/v1/user`, { method: 'PUT', headers: { apikey: ANON, Authorization: `Bearer ${stud[1].token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'New-pass-456' }) });
+  ok(pw.status === 200 && (await signin(`tstud1${tag}@${D}`)).status === 400 && (await signin(`tstud1${tag}@${D}`, 'New-pass-456')).token, 'password change: old password stops working, new one works');
 } finally {
   for (const id of created) await admin(`users/${id}`, 'DELETE');
-  await fetch(`${URL_}/rest/v1/schools?name=like.${encodeURIComponent('مدرسة الاختبار*')}`, { method: 'DELETE', headers: { apikey: SR, Authorization: `Bearer ${SR}` } });
-  console.log(`cleanup: deleted ${created.length} users`);
+  if (createdSchools.length) await fetch(`${URL_}/rest/v1/schools?id=in.(${createdSchools.join(',')})`, { method: 'DELETE', headers: { apikey: SR, Authorization: `Bearer ${SR}` } });
+  console.log(`cleanup: deleted ${created.length} users and ${createdSchools.length} schools`);
   console.log(fails ? `${fails}/${n} FAILED` : `ALL ${n} PASSED`);
 }

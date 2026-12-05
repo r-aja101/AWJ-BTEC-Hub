@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/auth';
 import { ROLE_LABELS } from '@/lib/auth';
 import { AppLogo } from './AppLogo';
 
-/** Top bar for signed-in pages: logo, who you are, sign out. */
+/** Top bar for signed-in pages: logo, who you are (opens "ملفي"), sign out. */
 export function AppHeader() {
   const { profile, school, signOut } = useAuth();
   return (
@@ -14,7 +14,14 @@ export function AppHeader() {
       </Link>
       <div className="flex items-center gap-3">
         {profile && (
-          <div className="text-left leading-tight" dir="rtl">
+          <Link
+            href="/profile"
+            data-testid="link-profile"
+            aria-label="ملفي"
+            title="ملفي"
+            className="rounded-xl px-2 py-1 text-left leading-tight transition-colors hover:bg-card"
+            dir="rtl"
+          >
             <div data-testid="text-user-name" className="text-sm font-medium">
               {profile.full_name}
             </div>
@@ -23,7 +30,7 @@ export function AppHeader() {
                 .filter(Boolean)
                 .join(' · ')}
             </div>
-          </div>
+          </Link>
         )}
         <button
           type="button"

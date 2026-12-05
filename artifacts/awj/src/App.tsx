@@ -13,6 +13,7 @@ import WaitingHome from '@/pages/waiting-home';
 import CoordinatorHome from '@/pages/coordinator';
 import TeacherHome from '@/pages/teacher-home';
 import StudentJoin from '@/pages/student-join';
+import ProfilePage from '@/pages/profile';
 import {
   Route,
   Switch,
@@ -42,6 +43,9 @@ function Router() {
         </Route>
         <Route path="/home">
           <RequireUser><WaitingHome /></RequireUser>
+        </Route>
+        <Route path="/profile">
+          <RequireUser><ProfilePage /></RequireUser>
         </Route>
         <Route path="/coordinator">
           <RequireUser roles={['coordinator']}><CoordinatorHome /></RequireUser>
