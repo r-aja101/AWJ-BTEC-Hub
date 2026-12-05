@@ -1,0 +1,40 @@
+import { LogOut } from 'lucide-react';
+import { Link } from 'wouter';
+import { useAuth } from '@/contexts/auth';
+import { ROLE_LABELS } from '@/lib/auth';
+import { AppLogo } from './AppLogo';
+
+/** Top bar for signed-in pages: logo, who you are, sign out. */
+export function AppHeader() {
+  const { profile, school, signOut } = useAuth();
+  return (
+    <header className="flex items-center justify-between gap-4">
+      <Link href="/" aria-label="الرئيسية">
+        <AppLogo size="sm" />
+      </Link>
+      <div className="flex items-center gap-3">
+        {profile && (
+          <div className="text-left leading-tight" dir="rtl">
+            <div data-testid="text-user-name" className="text-sm font-medium">
+              {profile.full_name}
+            </div>
+            <div data-testid="text-user-role" className="text-xs text-muted-foreground">
+              {ROLE_LABELS[profile.role]}
+              {school && ` · ${school.name}`}
+            </div>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => signOut()}
+          data-testid="button-signout"
+          aria-label="تسجيل الخروج"
+          title="تسجيل الخروج"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-border text-muted-foreground transition-colors hover:border-status-red-border hover:text-status-red"
+        >
+          <LogOut className="h-4 w-4 -scale-x-100" />
+        </button>
+      </div>
+    </header>
+  );
+}

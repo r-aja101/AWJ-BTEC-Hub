@@ -30,10 +30,13 @@ Arabic (RTL) BTEC platform for teachers and students in Jordan: versioned submis
 ## Product
 
 - Roles: coordinator (creates school, approves teachers), teacher (classes, assignments, radar, grading), student (joins by school code + 6-char class code, submits).
-- Students sign in with username + password (mapped internally to a synthetic email); teachers/coordinators use email.
+- Students sign in with username + password, mapped to `<username>@students.awj.app` (domain must match `student_domain` in migration 002 and `STUDENT_EMAIL_DOMAIN` in `src/lib/auth.ts`); teachers/coordinators use email.
+- Profiles/schools are created only by the `handle_new_user` trigger on `auth.users` (from signUp metadata); clients never write them directly.
+- Routes: `/` `/login` `/signup?role=&code=` (guest), `/coordinator`, `/teacher`, `/pending`, `/student` (role-guarded).
 
 ## User preferences
 
+- All reports/messages to the user in Arabic.
 - Work milestone by milestone; after each one: self-test, short Arabic report (what was done, how to try it, decisions needed), then STOP and wait.
 - Do not break earlier milestones; propose plan changes before making them.
 - Milestone order: 0 → 1 → 2 → 3 → 4 → 5 (radar) → 12 (demo data + landing + demo buttons) → 6 → 7 → 9 → 8 → 10 → 11 → 13.
@@ -45,6 +48,8 @@ Arabic (RTL) BTEC platform for teachers and students in Jordan: versioned submis
 
 - Use the Supabase **Session pooler** connection string for `SUPABASE_DB_URL` (direct connection is IPv6-only).
 - Every new public table must enable RLS in its migration, otherwise it is exposed through the public API.
+- Supabase grants EXECUTE on new public functions to anon/authenticated by default: always `revoke ... from public, anon, authenticated` then grant explicitly.
+- Supabase Auth rejects reserved email domains (example.com, *.local); the student domain must look like a real domain.
 
 ## Pointers
 

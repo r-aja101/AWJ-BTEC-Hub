@@ -3,8 +3,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { AuthProvider } from '@/contexts/auth';
+import { GuestOnly, RequireRole } from '@/components/auth/RouteGuards';
 import NotFound from '@/pages/not-found';
-import Home from '@/pages/home';
+import Landing from '@/pages/landing';
+import Login from '@/pages/login';
+import Signup from '@/pages/signup';
+import Pending from '@/pages/pending';
+import CoordinatorHome from '@/pages/coordinator';
+import TeacherHome from '@/pages/teacher-home';
+import StudentHome from '@/pages/student-home';
 import {
   Route,
   Switch,
@@ -12,15 +20,35 @@ import {
   Router as WouterRouter,
 } from 'wouter';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } },
+});
 
 function Router() {
   return (
-    // Keep a shared shell (sidebar, navbar) outside the boundary so it
-    // survives a page crash.
     <RoutedErrorBoundary>
       <Switch>
-        <Route path="/" component={Home} />
+        <Route path="/">
+          <GuestOnly><Landing /></GuestOnly>
+        </Route>
+        <Route path="/login">
+          <GuestOnly><Login /></GuestOnly>
+        </Route>
+        <Route path="/signup">
+          <GuestOnly><Signup /></GuestOnly>
+        </Route>
+        <Route path="/pending">
+          <RequireRole roles={['teacher']} requireApproved={false}><Pending /></RequireRole>
+        </Route>
+        <Route path="/coordinator">
+          <RequireRole roles={['coordinator']}><CoordinatorHome /></RequireRole>
+        </Route>
+        <Route path="/teacher">
+          <RequireRole roles={['teacher']}><TeacherHome /></RequireRole>
+        </Route>
+        <Route path="/student">
+          <RequireRole roles={['student']}><StudentHome /></RequireRole>
+        </Route>
         <Route component={NotFound} />
       </Switch>
     </RoutedErrorBoundary>
@@ -35,12 +63,14 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-          <Router />
-        </WouterRouter>
-        <Toaster />
-      </TooltipProvider>
+      <AuthProvider>
+        <TooltipProvider>
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+            <Router />
+          </WouterRouter>
+          <Toaster />
+        </TooltipProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

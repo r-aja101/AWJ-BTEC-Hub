@@ -32,6 +32,11 @@ if (!basePath) {
 const supabaseUrl = process.env.SUPABASE_URL ?? '';
 const supabaseAnonKey = process.env.SUPABASE_ANON_KEY ?? '';
 
+// A production bundle without these values would ship a dead app; fail the build instead.
+if (process.argv.includes('build') && (!supabaseUrl || !supabaseAnonKey)) {
+  throw new Error('SUPABASE_URL and SUPABASE_ANON_KEY must be set to build the app.');
+}
+
 export default defineConfig({
   base: basePath,
   define: {
