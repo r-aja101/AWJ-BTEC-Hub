@@ -11,8 +11,9 @@ import { MIN_PASSWORD, authErrorMessage, displayLoginId, homePathFor, isActive }
 
 /** "ملفي": every signed-in user can fix their name and change their password; the coordinator can rename the school. */
 export default function ProfilePage() {
-  const { profile } = useAuth();
+  const { profile, school } = useAuth();
   if (!profile) return null;
+  const isDemo = !!school?.is_demo;
   const isCoordinator = isActive(profile) && profile.role === 'coordinator';
 
   return (
@@ -29,9 +30,17 @@ export default function ProfilePage() {
         </p>
       </div>
       <div className="mt-8 flex flex-col gap-4 pb-12">
-        <NameCard />
-        {isCoordinator && <SchoolNameCard />}
-        <PasswordCard />
+        {isDemo ? (
+          <p data-testid="text-demo-readonly" className="rounded-2xl border border-dashed border-border p-5 text-sm text-muted-foreground">
+            هذا حساب تجريبي: لا يمكن تغيير الاسم أو كلمة السر.
+          </p>
+        ) : (
+          <>
+            <NameCard />
+            {isCoordinator && <SchoolNameCard />}
+            <PasswordCard />
+          </>
+        )}
       </div>
     </PageShell>
   );

@@ -21,6 +21,8 @@ export interface School {
   id: string;
   name: string;
   code: string;
+  /** The judges' demo school (data rebuilt daily). */
+  is_demo: boolean;
 }
 
 /** Users may sign in with a username; Supabase Auth needs an email, so we map it.

@@ -18,6 +18,7 @@ import AssignmentEditor from '@/pages/assignment-editor';
 import AssignmentPage from '@/pages/assignment-view';
 import StudentAssignment from '@/pages/student-assignment';
 import ProfilePage from '@/pages/profile';
+import { DemoBanner } from '@/components/shared/DemoBanner';
 import {
   Route,
   Switch,
@@ -92,6 +93,7 @@ function App() {
       <AuthProvider>
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+            <DemoBanner />
             <Router />
           </WouterRouter>
           <Toaster />

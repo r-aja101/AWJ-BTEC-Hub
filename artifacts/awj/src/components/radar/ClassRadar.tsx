@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Bell, CalendarClock, HelpCircle, Users } from 'lucide-react';
 import { BigStat, ProgressBar, STATUS_CLASSES, type StatusTone } from '@/components/shared';
 import { useRealtimeInserts } from '@/lib/notifications';
-import { fetchRadar, fetchRecent, reasonText, rowKey, type RadarRow } from '@/lib/radar';
+import { fetchRadar, fetchRecent, reasonText, rowKey, type Radar, type RadarRow, type RecentSubmission } from '@/lib/radar';
 import { formatShort } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import { RadarDialogs, type RadarAction } from './RadarDialogs';
@@ -40,16 +40,41 @@ export function ClassRadar({ classId }: { classId: string }) {
     );
   }
 
-  const rows = radar.data.rows;
+  return (
+    <>
+      <RadarView radar={radar.data} recent={recent.data ?? []} now={now} onAction={setAction} />
+      <RadarDialogs action={action} onClose={() => setAction(null)} classId={classId} />
+    </>
+  );
+}
+
+/** Big numbers count each student (or group) once, with the worst colour they have. */
+function worstPerOwner(rows: RadarRow[]): Record<'red' | 'yellow' | 'green', number> {
+  const rank = { red: 3, yellow: 2, green: 1, none: 0 } as const;
+  const worst = new Map<string, RadarRow['color']>();
+  for (const r of rows) {
+    const k = r.owner_student ?? `g:${r.owner_group}`;
+    const prev = worst.get(k);
+    if (!prev || rank[r.color] > rank[prev]) worst.set(k, r.color);
+  }
+  const out = { red: 0, yellow: 0, green: 0 };
+  for (const c of worst.values()) if (c !== 'none') out[c]++;
+  return out;
+}
+
+/** The radar itself. Without `onAction` it is read-only (landing-page preview of the demo class). */
+export function RadarView({ radar, recent, now, onAction }: { radar: Radar; recent: RecentSubmission[]; now: number; onAction?: (a: RadarAction) => void }) {
+  const rows = radar.rows;
   const byTone = (t: StatusTone) => rows.filter((r) => r.color === t);
   const pending = rows.filter((r) => r.color === 'none').length;
-  const assignments = radar.data.assignments;
+  const assignments = radar.assignments;
+  const owners = worstPerOwner(rows);
 
   return (
     <>
       <section className="mt-8 grid grid-cols-3 gap-2 sm:gap-3 animate-rise">
         {LISTS.map((l) => (
-          <BigStat key={l.tone} value={byTone(l.tone).length} label={l.label} tone={l.tone} testId={`radar-${l.tone}`} className="p-4 sm:p-7" />
+          <BigStat key={l.tone} value={owners[l.tone]} label={l.label} tone={l.tone} testId={`radar-${l.tone}`} className="p-4 sm:p-7" />
         ))}
       </section>
 
@@ -61,7 +86,7 @@ export function ClassRadar({ classId }: { classId: string }) {
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
           <div className="flex flex-col gap-5 lg:col-span-2">
             {LISTS.map((l) => (
-              <RadarList key={l.tone} tone={l.tone} label={l.label} rows={byTone(l.tone)} now={now} onAction={setAction} />
+              <RadarList key={l.tone} tone={l.tone} label={l.label} rows={byTone(l.tone)} now={now} onAction={onAction} />
             ))}
             {pending > 0 && (
               <p data-testid="text-radar-pending" className="text-sm text-muted-foreground">
@@ -76,7 +101,11 @@ export function ClassRadar({ classId }: { classId: string }) {
               <ul className="mt-4 flex flex-col gap-5">
                 {assignments.map((a) => (
                   <li key={a.id} data-testid={`radar-assignment-${a.id}`}>
-                    <Link href={`/t/assignments/${a.id}`} dir="auto" className="block truncate text-sm font-semibold hover:text-primary">{a.title}</Link>
+                    {onAction ? (
+                      <Link href={`/t/assignments/${a.id}`} dir="auto" className="block truncate text-sm font-semibold hover:text-primary">{a.title}</Link>
+                    ) : (
+                      <div dir="auto" className="truncate text-sm font-semibold">{a.title}</div>
+                    )}
                     <ProgressBar
                       value={a.submitted}
                       max={Math.max(a.total, 1)}
@@ -101,11 +130,11 @@ export function ClassRadar({ classId }: { classId: string }) {
                 </span>
                 آخر التسليمات
               </h2>
-              {(recent.data ?? []).length === 0 ? (
+              {recent.length === 0 ? (
                 <p className="mt-3 text-sm text-muted-foreground">لا تسليمات بعد.</p>
               ) : (
                 <ul className="mt-3 flex flex-col divide-y divide-border/60">
-                  {recent.data!.map((s) => (
+                  {recent.map((s) => (
                     <li key={s.id} data-testid={`recent-${s.id}`} className="py-2.5 text-sm">
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate font-medium">{s.group_name ? `${s.group_name} · ${s.submitter_name}` : s.submitter_name}</span>
@@ -126,13 +155,11 @@ export function ClassRadar({ classId }: { classId: string }) {
           </aside>
         </div>
       )}
-
-      <RadarDialogs action={action} onClose={() => setAction(null)} classId={classId} />
     </>
   );
 }
 
-function RadarList({ tone, label, rows, now, onAction }: { tone: StatusTone; label: string; rows: RadarRow[]; now: number; onAction: (a: RadarAction) => void }) {
+function RadarList({ tone, label, rows, now, onAction }: { tone: StatusTone; label: string; rows: RadarRow[]; now: number; onAction?: (a: RadarAction) => void }) {
   const [all, setAll] = useState(false);
   const c = STATUS_CLASSES[tone];
   const shown = all ? rows : rows.slice(0, PREVIEW);
@@ -161,7 +188,7 @@ function RadarList({ tone, label, rows, now, onAction }: { tone: StatusTone; lab
                 </div>
                 <div dir="auto" className="truncate text-xs text-muted-foreground">{r.title}</div>
               </div>
-              <div className="flex shrink-0 gap-1.5">
+              {onAction && <div className="flex shrink-0 gap-1.5">
                 {tone !== 'green' && (
                   <>
                     <ActionButton icon={<Bell className="h-4 w-4" />} label="ذكّره" testId={`button-remind-${rowKey(r)}`} onClick={() => onAction({ kind: 'remind', row: r })} />
@@ -169,7 +196,7 @@ function RadarList({ tone, label, rows, now, onAction }: { tone: StatusTone; lab
                   </>
                 )}
                 <ActionButton icon={<HelpCircle className="h-4 w-4" />} label="اسأله" testId={`button-ask-${rowKey(r)}`} onClick={() => onAction({ kind: 'ask', row: r })} />
-              </div>
+              </div>}
             </li>
           ))}
         </ul>

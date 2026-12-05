@@ -25,7 +25,7 @@ async function fetchProfile(userId: string): Promise<{ profile: Profile | null; 
   if (!profile) return { profile: null, school: null };
   const { data: school, error: schoolError } = await supabase
     .from('schools')
-    .select('id,name,code')
+    .select('id,name,code,is_demo')
     .eq('id', profile.school_id)
     .maybeSingle<School>();
   if (schoolError) throw schoolError;
