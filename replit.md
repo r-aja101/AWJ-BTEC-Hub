@@ -1,44 +1,50 @@
-# [Project name]
+# أوج AWJ
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+Arabic (RTL) BTEC platform for teachers and students in Jordan: versioned submissions, class radar, fast criterion grading (P/M/D) and auto-drafted feedback in one place. Built for a BTEC hackathon (official deadline Mon 7 Dec 2026, 8pm Amman; target finish Sun 6 Dec).
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- Web app workflow: `artifacts/awj: web` (preview path `/`)
+- `pnpm --filter @workspace/scripts run migrate` — apply pending Supabase migrations (`-- --status` to list)
 - `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Required secrets: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (public, injected into the frontend via vite `define`), `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` (server-side scripts only — never expose to the frontend)
 
 ## Stack
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- React + TypeScript + Tailwind (Vite), wouter routing, TanStack Query
+- Supabase: Postgres + RLS + PL/pgSQL RPCs, Auth, Storage, Realtime. No custom backend for app logic.
+- Migrations: plain numbered SQL files applied by `scripts/src/migrate.ts`
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/awj/` — the web app (frontend talks to Supabase directly via `src/lib/supabase.ts`)
+- `supabase/migrations/NNN_name.sql` — database source of truth (tables, RLS, functions)
+- `scripts/src/` — migrate / seed / reset scripts (use service role / DB URL)
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- User mandated Supabase for all data; do NOT use the Replit database or the shared api-server for app data.
+- Important logic (deadline lock, version numbers, radar rules, join-by-code, approvals) lives in PL/pgSQL; frontend guards are convenience only, RLS is the real protection.
+- Migrations are immutable once applied (runner verifies checksums); every change = new numbered file.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Roles: coordinator (creates school, approves teachers), teacher (classes, assignments, radar, grading), student (joins by school code + 6-char class code, submits).
+- Students sign in with username + password (mapped internally to a synthetic email); teachers/coordinators use email.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Work milestone by milestone; after each one: self-test, short Arabic report (what was done, how to try it, decisions needed), then STOP and wait.
+- Do not break earlier milestones; propose plan changes before making them.
+- Milestone order: 0 → 1 → 2 → 3 → 4 → 5 (radar) → 12 (demo data + landing + demo buttons) → 6 → 7 → 9 → 8 → 10 → 11 → 13.
+- Publish to Replit right after milestone 1.
+- Free only: no paid APIs, no external AI. Allowed libs: qrcode, xlsx, pdf.js, mammoth, browser-image-compression. No jszip.
+- UI: Arabic, RTL, dark #0B0B14, primary #9D00FF, red/yellow/green status colors, mobile-first, minimal text.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Use the Supabase **Session pooler** connection string for `SUPABASE_DB_URL` (direct connection is IPv6-only).
+- Every new public table must enable RLS in its migration, otherwise it is exposed through the public API.
 
 ## Pointers
 

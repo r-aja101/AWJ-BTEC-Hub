@@ -1,0 +1,1 @@
+- [AWJ data platform](awj-supabase.md) — all app data in user's Supabase (not Replit DB/api-server); secret names and pooler URL rule.

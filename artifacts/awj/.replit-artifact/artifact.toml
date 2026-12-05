@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "أوج AWJ"
+description = "منصة BTEC عربية للأستاذ والطالب: تجمع تسليم الواجبات بالنسخ، ورادار الصف، والتصحيح السريع بالمعايير P/M/D، والفيدباك التلقائي في مكان واحد. مبنية على Supabase."
+version = "1.0.0"
+id = "artifacts/awj"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 21520
+
+[services.development]
+run = "pnpm --filter @workspace/awj run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/awj", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/awj/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21520"
+BASE_PATH = "/"
