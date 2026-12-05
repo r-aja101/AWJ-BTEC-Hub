@@ -53,6 +53,18 @@ export default function StudentJoin() {
     },
   });
 
+  // Deadline extensions for me / my group (RLS limits what we see).
+  const extensions = useQuery({
+    queryKey: ['my-extensions', profile?.id],
+    enabled: !!profile?.id,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error: e } = await supabase!.from('deadline_extensions').select('assignment_id,due_at');
+      if (e) throw e;
+      return new Map((data ?? []).map((x) => [x.assignment_id as string, x.due_at as string]));
+    },
+  });
+
   // Latest version per assignment (own or own group's; RLS limits what we see).
   const latest = useQuery({
     queryKey: ['student-latest', profile?.id],
@@ -110,7 +122,8 @@ export default function StudentJoin() {
           <div className="grid gap-2">
             {(() => {
               const now = Date.now();
-              const list = assignments.data!;
+              // Effective due date: my extension, else the assignment's.
+              const list = assignments.data!.map((a) => ({ ...a, due_at: extensions.data?.get(a.id) ?? a.due_at }));
               // Open ones first (nearest deadline), then closed ones.
               const open = list.filter((a) => new Date(a.due_at).getTime() > now);
               const closed = list.filter((a) => new Date(a.due_at).getTime() <= now).reverse();

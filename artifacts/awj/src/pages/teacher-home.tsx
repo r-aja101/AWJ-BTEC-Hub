@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { ClassRadar } from '@/components/radar/ClassRadar';
 import { Link, Redirect, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, FilePlus2, Plus, Users, X } from 'lucide-react';
@@ -12,7 +13,9 @@ import type { ClassRow } from '@/lib/classes';
 
 type ClassWithCount = ClassRow & { class_members: { count: number }[] };
 
-/** Teacher home (/t): "صفوفي" + create a class. The class radar replaces the top later. */
+const RADAR_CLASS_KEY = 'awj.radarClass';
+
+/** Teacher home (/t): class radar on top, then "صفوفي" + create a class. */
 export default function TeacherHome() {
   const { profile, refreshProfile } = useAuth();
   const [creating, setCreating] = useState(false);
@@ -41,6 +44,12 @@ export default function TeacherHome() {
 
   const list = classes.data ?? [];
   const showForm = creating || (classes.isSuccess && list.length === 0);
+  const [picked, setPicked] = useState(() => localStorage.getItem(RADAR_CLASS_KEY));
+  const radarClass = list.find((c) => c.id === picked)?.id ?? list[0]?.id ?? null;
+  function pick(id: string) {
+    setPicked(id);
+    localStorage.setItem(RADAR_CLASS_KEY, id);
+  }
 
   return (
     <PageShell>
@@ -50,7 +59,21 @@ export default function TeacherHome() {
           <h1 data-testid="text-welcome" className="font-display text-3xl font-bold">
             أهلاً، {profile?.full_name.split(' ')[0]}
           </h1>
-          <p className="mt-1 text-muted-foreground">صفوفي</p>
+          {list.length > 1 ? (
+            <select
+              value={radarClass ?? ''}
+              onChange={(e) => pick(e.target.value)}
+              aria-label="الصف"
+              data-testid="select-radar-class"
+              className="mt-2 h-11 rounded-xl border border-border bg-card px-3 text-sm font-medium outline-none focus:border-primary"
+            >
+              {list.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          ) : (
+            list[0] && <p className="mt-1 text-muted-foreground">{list[0].name}</p>
+          )}
         </div>
         {!showForm && (
           <div className="flex flex-wrap gap-2">
@@ -79,7 +102,10 @@ export default function TeacherHome() {
 
       {showForm && <NewClassForm canCancel={list.length > 0} onCancel={() => setCreating(false)} />}
 
-      <section className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {radarClass && <ClassRadar key={radarClass} classId={radarClass} />}
+
+      {list.length > 0 && <h2 className="mt-12 font-display text-xl font-semibold">صفوفي</h2>}
+      <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {classes.isLoading && [0, 1, 2].map((i) => <div key={i} className="h-32 animate-pulse rounded-2xl bg-card" />)}
         {list.map((c) => (
           <Link

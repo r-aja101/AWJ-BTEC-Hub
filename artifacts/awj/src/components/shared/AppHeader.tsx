@@ -1,7 +1,8 @@
 import { LogOut } from 'lucide-react';
 import { Link } from 'wouter';
 import { useAuth } from '@/contexts/auth';
-import { ROLE_LABELS } from '@/lib/auth';
+import { ROLE_LABELS, isActive } from '@/lib/auth';
+import { NotificationBell } from './NotificationBell';
 import { AppLogo } from './AppLogo';
 
 /** Top bar for signed-in pages: logo, who you are (opens "ملفي"), sign out. */
@@ -13,6 +14,7 @@ export function AppHeader() {
         <AppLogo size="sm" />
       </Link>
       <div className="flex items-center gap-3">
+        {profile && isActive(profile) && profile.role === 'student' && <NotificationBell userId={profile.id} />}
         {profile && (
           <Link
             href="/profile"

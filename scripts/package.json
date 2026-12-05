@@ -8,7 +8,7 @@
     "migrate": "tsx ./src/migrate.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "seed-schools": "tsx ./src/seed-schools.ts",
-    "rls-test": "node tests/accounts.security.mjs && node tests/classes.security.mjs && node tests/assignments.security.mjs && node tests/submissions.security.mjs"
+    "rls-test": "node tests/accounts.security.mjs && node tests/classes.security.mjs && node tests/assignments.security.mjs && node tests/submissions.security.mjs && node tests/radar.security.mjs"
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -1,0 +1,198 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'wouter';
+import { useQuery } from '@tanstack/react-query';
+import { Bell, CalendarClock, HelpCircle, Users } from 'lucide-react';
+import { BigStat, ProgressBar, STATUS_CLASSES, type StatusTone } from '@/components/shared';
+import { useRealtimeInserts } from '@/lib/notifications';
+import { fetchRadar, fetchRecent, reasonText, rowKey, type RadarRow } from '@/lib/radar';
+import { formatShort } from '@/lib/submissions';
+import { cn } from '@/lib/utils';
+import { RadarDialogs, type RadarAction } from './RadarDialogs';
+
+const LISTS: { tone: StatusTone; label: string }[] = [
+  { tone: 'red', label: 'يحتاجونك' },
+  { tone: 'yellow', label: 'راجعهم' },
+  { tone: 'green', label: 'تمام' },
+];
+const PREVIEW = 6;
+
+/** Class radar: who needs the teacher now (rules live in the DB function class_radar). */
+export function ClassRadar({ classId }: { classId: string }) {
+  const radar = useQuery({ queryKey: ['radar', classId], queryFn: () => fetchRadar(classId), refetchInterval: 30_000 });
+  const recent = useQuery({ queryKey: ['radar-recent', classId], queryFn: () => fetchRecent(classId) });
+  useRealtimeInserts('submissions', [['radar-recent', classId], ['radar', classId]]);
+  const [action, setAction] = useState<RadarAction>(null);
+
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  if (radar.isError) {
+    return <div className="mt-8 rounded-2xl border border-status-red-border bg-status-red-soft p-5 text-sm">تعذّر تحميل الرادار، حاول تحديث الصفحة.</div>;
+  }
+  if (!radar.data) {
+    return (
+      <div className="mt-8 grid gap-3 sm:grid-cols-3">
+        {[0, 1, 2].map((i) => <div key={i} className="h-36 animate-pulse rounded-2xl bg-card" />)}
+      </div>
+    );
+  }
+
+  const rows = radar.data.rows;
+  const byTone = (t: StatusTone) => rows.filter((r) => r.color === t);
+  const pending = rows.filter((r) => r.color === 'none').length;
+  const assignments = radar.data.assignments;
+
+  return (
+    <>
+      <section className="mt-8 grid grid-cols-3 gap-2 sm:gap-3 animate-rise">
+        {LISTS.map((l) => (
+          <BigStat key={l.tone} value={byTone(l.tone).length} label={l.label} tone={l.tone} testId={`radar-${l.tone}`} className="p-4 sm:p-7" />
+        ))}
+      </section>
+
+      {assignments.length === 0 ? (
+        <section className="mt-6 rounded-2xl border border-dashed border-border p-6 text-center text-muted-foreground">
+          لا يوجد واجب حالي في هذا الصف.
+        </section>
+      ) : (
+        <div className="mt-6 grid gap-6 lg:grid-cols-3">
+          <div className="flex flex-col gap-5 lg:col-span-2">
+            {LISTS.map((l) => (
+              <RadarList key={l.tone} tone={l.tone} label={l.label} rows={byTone(l.tone)} now={now} onAction={setAction} />
+            ))}
+            {pending > 0 && (
+              <p data-testid="text-radar-pending" className="text-sm text-muted-foreground">
+                <span className="num">{pending}</span> لم يسلّموا بعد وما زال أمامهم وقت.
+              </p>
+            )}
+          </div>
+
+          <aside className="flex flex-col gap-5">
+            <section className="rounded-2xl border border-card-border bg-card p-4 sm:p-5">
+              <h2 className="font-display font-semibold">الواجبات الحالية</h2>
+              <ul className="mt-4 flex flex-col gap-5">
+                {assignments.map((a) => (
+                  <li key={a.id} data-testid={`radar-assignment-${a.id}`}>
+                    <Link href={`/t/assignments/${a.id}`} dir="auto" className="block truncate text-sm font-semibold hover:text-primary">{a.title}</Link>
+                    <ProgressBar
+                      value={a.submitted}
+                      max={Math.max(a.total, 1)}
+                      showValue={false}
+                      label={`سلّم ${a.submitted} من ${a.total}`}
+                      className="mt-2"
+                      testId={`progress-${a.id}`}
+                    />
+                    <div className="mt-1.5 text-xs text-muted-foreground">
+                      ينتظرون تصحيحك: <span className="num text-foreground">{a.waiting_grade}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="rounded-2xl border border-card-border bg-card p-4 sm:p-5">
+              <h2 className="flex items-center gap-2 font-display font-semibold">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inset-0 rounded-full bg-status-green animate-ping-soft" />
+                  <span className="relative h-2 w-2 rounded-full bg-status-green" />
+                </span>
+                آخر التسليمات
+              </h2>
+              {(recent.data ?? []).length === 0 ? (
+                <p className="mt-3 text-sm text-muted-foreground">لا تسليمات بعد.</p>
+              ) : (
+                <ul className="mt-3 flex flex-col divide-y divide-border/60">
+                  {recent.data!.map((s) => (
+                    <li key={s.id} data-testid={`recent-${s.id}`} className="py-2.5 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium">{s.group_name ? `${s.group_name} · ${s.submitter_name}` : s.submitter_name}</span>
+                        <span dir="ltr" className="shrink-0 font-display text-xs font-bold text-primary">v{s.version}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span dir="auto" className="truncate">{s.title}</span>
+                        <span className="shrink-0">
+                          {s.is_late && <span className="text-status-yellow">متأخر · </span>}
+                          {formatShort(s.submitted_at)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </aside>
+        </div>
+      )}
+
+      <RadarDialogs action={action} onClose={() => setAction(null)} classId={classId} />
+    </>
+  );
+}
+
+function RadarList({ tone, label, rows, now, onAction }: { tone: StatusTone; label: string; rows: RadarRow[]; now: number; onAction: (a: RadarAction) => void }) {
+  const [all, setAll] = useState(false);
+  const c = STATUS_CLASSES[tone];
+  const shown = all ? rows : rows.slice(0, PREVIEW);
+  return (
+    <section data-testid={`radar-list-${tone}`}>
+      <h2 className="mb-2 flex items-center gap-2 font-display font-semibold">
+        <span className={cn('h-2.5 w-2.5 rounded-full', c.bg)} />
+        {label}
+        <span className="num text-sm font-normal text-muted-foreground">({rows.length})</span>
+      </h2>
+      {rows.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">لا أحد هنا.</p>
+      ) : (
+        <ul className={cn('overflow-hidden rounded-2xl border bg-card', c.border)}>
+          {shown.map((r) => (
+            <li key={rowKey(r)} data-testid={`radar-row-${rowKey(r)}`} className="flex flex-col gap-3 border-b border-border/60 p-3 last:border-b-0 sm:flex-row sm:items-center sm:p-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 font-medium">
+                  {r.owner_group && <Users className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                  <span className="truncate">{r.name}</span>
+                </div>
+                {r.members && <div className="truncate text-xs text-muted-foreground">{r.members}</div>}
+                <div className={cn('mt-1 text-sm', c.text)}>
+                  {reasonText(r, now)}
+                  {r.extended && <span className="text-xs text-muted-foreground"> · ممدّد</span>}
+                </div>
+                <div dir="auto" className="truncate text-xs text-muted-foreground">{r.title}</div>
+              </div>
+              <div className="flex shrink-0 gap-1.5">
+                {tone !== 'green' && (
+                  <>
+                    <ActionButton icon={<Bell className="h-4 w-4" />} label="ذكّره" testId={`button-remind-${rowKey(r)}`} onClick={() => onAction({ kind: 'remind', row: r })} />
+                    <ActionButton icon={<CalendarClock className="h-4 w-4" />} label="مدّد" testId={`button-extend-${rowKey(r)}`} onClick={() => onAction({ kind: 'extend', row: r })} />
+                  </>
+                )}
+                <ActionButton icon={<HelpCircle className="h-4 w-4" />} label="اسأله" testId={`button-ask-${rowKey(r)}`} onClick={() => onAction({ kind: 'ask', row: r })} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.length > PREVIEW && (
+        <button type="button" onClick={() => setAll(!all)} data-testid={`button-radar-all-${tone}`} className="mt-2 text-sm text-primary hover:underline">
+          {all ? 'أقل' : `عرض الكل (${rows.length})`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function ActionButton({ icon, label, onClick, testId }: { icon: React.ReactNode; label: string; onClick: () => void; testId: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-testid={testId}
+      className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-medium transition-colors hover:border-primary/60 hover:text-primary sm:flex-none"
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}

@@ -80,7 +80,7 @@ try {
 
   // --- submit validation
   ok(err(await submit(ind, [], answers, s1.token)).includes('AWJ_NO_FILES'), 'submitting without files is rejected');
-  ok(err(await submit(ind, [file(tA.id, u1)], [], s1.token)).includes('AWJ_MISSING_ANSWER:1'), 'every understanding question needs an answer');
+  ok(err(await submit(ind, [file(tA.id, u1)], [{ question_id: q1, answer: 'x'.repeat(3001) }], s1.token)).includes('AWJ_ANSWER_TOO_LONG:1'), 'over-long answers are rejected');
   const u2 = await up(s2, ind, 'b.pdf');
   ok(err(await submit(ind, [file(tA.id, u2)], answers, s1.token)).includes('AWJ_INVALID_FILE'), "cannot submit a classmate's file");
   ok(err(await submit(ind, [file(tA.id, { path: `${s1.id}/${ind}/missing.pdf`, sha: u1.sha })], answers, s1.token)).includes('AWJ_INVALID_FILE'), 'file must exist in storage');

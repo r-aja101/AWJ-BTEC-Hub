@@ -1,9 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Redirect, useParams } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CheckCircle2, ChevronDown, Clock, Lock, RefreshCw, Users } from 'lucide-react';
-import { AppHeader, PageShell, StatusBadge } from '@/components/shared';
+import { ArrowRight, CalendarClock, CheckCircle2, ChevronDown, Clock, HelpCircle, Lock, RefreshCw, Users } from 'lucide-react';
+import { AppHeader, PageShell, STATUS_CLASSES, StatusBadge } from '@/components/shared';
 import { AssignmentView } from '@/components/assignment/AssignmentView';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { SubmittedFiles } from '@/components/submission/SubmittedFiles';
 import { UploadZone } from '@/components/submission/UploadZone';
 import { useUploads } from '@/components/submission/useUploads';
@@ -11,7 +21,8 @@ import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
 import { homePathFor, isActive } from '@/lib/auth';
-import { ASSIGNMENT_FULL_SELECT, sortAssignment, type AssignmentFull } from '@/lib/assignments';
+import { ASSIGNMENT_FULL_SELECT, formatDue, sortAssignment, type AssignmentFull } from '@/lib/assignments';
+import { fetchMyNotifications, type AppNotification } from '@/lib/notifications';
 import type { MyClass } from '@/lib/classes';
 import { fetchSubmissions, formatShort, studentStatus, submitErrorMessage, type Submission } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
@@ -42,11 +53,32 @@ export default function StudentAssignment() {
     },
   });
 
+  // Own (or own group's) extension, if the teacher extended the deadline.
+  const extension = useQuery({
+    queryKey: ['my-extension', id],
+    queryFn: async () => {
+      const { data, error } = await supabase!.from('deadline_extensions').select('due_at').eq('assignment_id', id).maybeSingle();
+      if (error) throw error;
+      return (data?.due_at as string | undefined) ?? null;
+    },
+    refetchInterval: 30_000,
+  });
+  const questions = useQuery({
+    queryKey: ['assignment-questions', id, profile?.id],
+    enabled: !!profile?.id,
+    queryFn: async () => (await fetchMyNotifications(profile!.id, id)).filter((n) => n.kind === 'question'),
+  });
+
+  // Radar "not opened" rule: record that the student opened this assignment.
+  useEffect(() => {
+    if (assignment.data?.status === 'published') void supabase!.rpc('mark_assignment_opened', { p_assignment: id });
+  }, [assignment.data?.status, id]);
+
   if (profile && !(isActive(profile) && profile.role === 'student')) return <Redirect to={homePathFor(profile)} replace />;
   if (assignment.isSuccess && !assignment.data) return <Redirect to="/s/join" replace />;
 
   const a = assignment.data;
-  const ready = a && subs.isSuccess && myClasses.isSuccess && profile;
+  const ready = a && subs.isSuccess && myClasses.isSuccess && extension.isSuccess && profile;
 
   return (
     <PageShell width="default">
@@ -69,7 +101,9 @@ export default function StudentAssignment() {
         {ready ? (
           <Workspace
             key={a.id}
-            a={a}
+            a={extension.data ? { ...a, due_at: extension.data } : a}
+            extended={!!extension.data}
+            teacherQuestions={questions.data ?? []}
             userId={profile.id}
             submissions={subs.data}
             groupName={myClasses.data.find((c) => c.class_id === a.class_id)?.group_name ?? null}
@@ -82,7 +116,21 @@ export default function StudentAssignment() {
   );
 }
 
-function Workspace({ a, userId, submissions, groupName }: { a: Full; userId: string; submissions: Submission[]; groupName: string | null }) {
+function Workspace({
+  a,
+  extended,
+  teacherQuestions,
+  userId,
+  submissions,
+  groupName,
+}: {
+  a: Full;
+  extended: boolean;
+  teacherQuestions: AppNotification[];
+  userId: string;
+  submissions: Submission[];
+  groupName: string | null;
+}) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const uploads = useUploads(userId, a.id);
@@ -103,6 +151,7 @@ function Workspace({ a, userId, submissions, groupName }: { a: Full; userId: str
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [justSubmitted, setJustSubmitted] = useState<number | null>(null);
+  const [confirmBlank, setConfirmBlank] = useState(0);
 
   const status = a.due_at ? studentStatus(a.due_at, a.allow_late, latest, now) : null;
   const byTask = useMemo(() => {
@@ -119,20 +168,23 @@ function Workspace({ a, userId, submissions, groupName }: { a: Full; userId: str
     setComposing(true);
   }
 
-  async function submit() {
+  async function submit(force = false) {
     const errs: Record<string, string> = {};
     if (uploads.items.some((x) => x.status === 'working')) errs.form = 'انتظر حتى يكتمل رفع الملفات';
     const done = uploads.items.filter((x) => x.status === 'done' && x.path && x.sha);
     if (!errs.form && done.length === 0) errs.form = 'ارفع ملفاً واحداً على الأقل';
-    for (const q of a.understanding_questions) {
-      const qid = q.id;
-      if (!(answers[qid] ?? '').trim()) errs[`q:${q.position}`] = 'أجب عن هذا السؤال';
-    }
     setErrors(errs);
     if (Object.keys(errs).length) {
       document.querySelector('[data-error="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
+    // Understanding answers are optional, but warn first (the teacher's radar flags blanks).
+    const blank = a.understanding_questions.filter((q) => !(answers[q.id] ?? '').trim()).length;
+    if (blank > 0 && !force) {
+      setConfirmBlank(blank);
+      return;
+    }
+    setConfirmBlank(0);
 
     setBusy(true);
     const { data, error } = await supabase!.rpc('submit_assignment', {
@@ -181,7 +233,28 @@ function Workspace({ a, userId, submissions, groupName }: { a: Full; userId: str
       </div>
 
       {isGroup && !groupName && (
-        <Notice tone="yellow" icon={<Users className="h-5 w-5" />}>لست في مجموعة بعد، راجع أستاذك قبل التسليم.</Notice>
+        <Notice tone="yellow" icon={<Users className="h-5 w-5" />}>أنت لست في مجموعة بعد. تواصل مع أستاذك.</Notice>
+      )}
+      {extended && a.due_at && (
+        <Notice tone="green" icon={<CalendarClock className="h-5 w-5" />}>
+          مدّد أستاذك موعدك إلى <span className="font-semibold">{formatDue(a.due_at)}</span>
+        </Notice>
+      )}
+      {teacherQuestions.length > 0 && (
+        <section data-testid="section-teacher-questions" className="rounded-2xl border border-primary/40 bg-primary/5 p-4 sm:p-5">
+          <h3 className="flex items-center gap-2 font-display font-semibold">
+            <HelpCircle className="h-5 w-5 text-primary" />
+            {teacherQuestions.length > 1 ? 'أسئلة من أستاذك' : 'سؤال من أستاذك'}
+          </h3>
+          <ul className="mt-3 flex flex-col gap-3">
+            {teacherQuestions.map((q) => (
+              <li key={q.id} data-testid={`teacher-question-${q.id}`}>
+                <p dir="auto" className="whitespace-pre-wrap text-sm">{q.body}</p>
+                <span className="text-xs text-muted-foreground">{formatShort(q.created_at)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {pastDue && a.allow_late && (!latest || composing) && (
         <Notice tone="yellow" icon={<Clock className="h-5 w-5" />}>انتهى الموعد، وتسليمك سيُعلَّم متأخراً.</Notice>
@@ -272,7 +345,11 @@ function Workspace({ a, userId, submissions, groupName }: { a: Full; userId: str
               : shownAnswers.map((x) => (
                   <div key={x.question_id}>
                     <div dir="auto" className="text-sm font-medium">{x.position}. {x.question}</div>
-                    <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{x.answer}</p>
+                    {x.answer ? (
+                      <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{x.answer}</p>
+                    ) : (
+                      <p className="mt-1 text-sm text-status-red">لم تُجب</p>
+                    )}
                   </div>
                 ))}
           </div>
@@ -280,6 +357,28 @@ function Workspace({ a, userId, submissions, groupName }: { a: Full; userId: str
       )}
 
       {older.length > 0 && <PreviousVersions versions={older} showSubmitter={isGroup} />}
+
+      <AlertDialog open={confirmBlank > 0} onOpenChange={(o) => !o && setConfirmBlank(0)}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader className="text-start sm:text-start">
+            <AlertDialogTitle>
+              {confirmBlank === 1 ? 'سؤال فهم بدون جواب' : `${confirmBlank} أسئلة فهم بدون جواب`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>أستاذك سيرى أنك لم تُجب. تقدر ترجع وتجاوب، أو تسلّم هكذا.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2 sm:flex-row-reverse sm:justify-start">
+            <AlertDialogAction data-testid="button-submit-anyway" onClick={() => void submit(true)}>
+              سلّم هكذا
+            </AlertDialogAction>
+            <AlertDialogCancel
+              data-testid="button-back-to-answers"
+              onClick={() => window.setTimeout(() => document.querySelector('[data-testid="section-questions"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150)}
+            >
+              ارجع وأجب
+            </AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {composing && canSubmit && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/90 backdrop-blur">
@@ -303,7 +402,7 @@ function Workspace({ a, userId, submissions, groupName }: { a: Full; userId: str
               )}
               <button
                 type="button"
-                onClick={() => void submit()}
+                onClick={() => void submit(false)}
                 disabled={busy}
                 data-testid="button-submit"
                 className="inline-flex h-14 flex-1 items-center justify-center gap-2 rounded-xl bg-primary text-lg font-bold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
@@ -319,15 +418,10 @@ function Workspace({ a, userId, submissions, groupName }: { a: Full; userId: str
   );
 }
 
-function Notice({ tone, icon, children }: { tone: 'red' | 'yellow'; icon: React.ReactNode; children: React.ReactNode }) {
+function Notice({ tone, icon, children }: { tone: 'red' | 'yellow' | 'green'; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div
-      className={cn(
-        'flex items-center gap-3 rounded-2xl border p-4 text-sm',
-        tone === 'red' ? 'border-status-red-border bg-status-red-soft' : 'border-status-yellow-border bg-status-yellow-soft',
-      )}
-    >
-      <span className={tone === 'red' ? 'text-status-red' : 'text-status-yellow'}>{icon}</span>
+    <div className={cn('flex items-center gap-3 rounded-2xl border p-4 text-sm', STATUS_CLASSES[tone].border, STATUS_CLASSES[tone].soft)}>
+      <span className={STATUS_CLASSES[tone].text}>{icon}</span>
       {children}
     </div>
   );

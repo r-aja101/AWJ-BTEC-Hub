@@ -217,7 +217,7 @@ export function submitErrorMessage(message: string): { field?: string; text: str
     case 'AWJ_ANSWER_TOO_LONG':
       return { field: `q:${arg}`, text: 'الجواب طويل جداً' };
     case 'AWJ_NO_GROUP':
-      return { text: 'لست في مجموعة بعد، راجع أستاذك' };
+      return { text: 'أنت لست في مجموعة بعد. تواصل مع أستاذك.' };
     case 'AWJ_FILE_TOO_LARGE':
       return { text: 'أحد الملفات أكبر من المسموح' };
     case 'AWJ_INVALID_FILE_TYPE':
