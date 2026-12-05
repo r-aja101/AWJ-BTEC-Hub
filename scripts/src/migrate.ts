@@ -43,6 +43,15 @@ async function main(): Promise<void> {
     throw new Error("SUPABASE_DB_URL is not set. Add it in Replit Secrets.");
   }
 
+  // The direct host (db.<ref>.supabase.co) is IPv6-only and unreachable from Replit.
+  if (/^db\.[a-z0-9]+\.supabase\.co$/.test(new URL(connectionString).hostname)) {
+    throw new Error(
+      "SUPABASE_DB_URL is the Direct connection string (IPv6-only). " +
+        "Use the Session pooler string instead: Supabase > Connect > Session pooler " +
+        "(host looks like aws-0-<region>.pooler.supabase.com, user postgres.<project-ref>).",
+    );
+  }
+
   const client = new pg.Client({ connectionString, ssl: { rejectUnauthorized: false } });
   await client.connect();
   try {
