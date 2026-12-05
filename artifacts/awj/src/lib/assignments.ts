@@ -49,12 +49,12 @@ export interface AssignmentRow {
 }
 export interface AssignmentFull extends AssignmentRow {
   tasks: TaskRow[];
-  understanding_questions: { position: number; question: string }[];
+  understanding_questions: { id: string; position: number; question: string }[];
   checklist_items: { position: number; text: string }[];
 }
 
 export const ASSIGNMENT_FULL_SELECT =
-  '*, tasks(id,letter,title,criteria(id,position,level,code,description,verb)), understanding_questions(position,question), checklist_items(position,text)';
+  '*, tasks(id,letter,title,criteria(id,position,level,code,description,verb)), understanding_questions(id,position,question), checklist_items(position,text)';
 
 /** Sort nested rows (PostgREST does not order embedded resources by default). */
 export function sortAssignment(a: AssignmentFull): AssignmentFull {

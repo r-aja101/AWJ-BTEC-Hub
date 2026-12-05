@@ -1,0 +1,201 @@
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronLeft, Users } from 'lucide-react';
+import { StatusBadge, type StatusTone } from '@/components/shared';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { supabase } from '@/lib/supabase';
+import type { AssignmentFull } from '@/lib/assignments';
+import { fetchSubmissions, formatShort, type Submission } from '@/lib/submissions';
+import { SubmittedFiles } from './SubmittedFiles';
+
+interface Owner {
+  key: string;
+  name: string;
+  detail?: string;
+}
+
+interface Row extends Owner {
+  latest: Submission | undefined;
+  history: Submission[];
+  status: { tone: StatusTone; label: string };
+}
+
+/** Teacher: who submitted what (one row per student, or per group in group mode). */
+export function SubmissionsTable({ a }: { a: AssignmentFull }) {
+  const isGroup = a.submission_mode === 'group';
+  const subs = useQuery({ queryKey: ['submissions', a.id], queryFn: () => fetchSubmissions(a.id), refetchInterval: 30_000 });
+  const owners = useQuery({
+    queryKey: ['submission-owners', a.class_id, a.submission_mode],
+    queryFn: async (): Promise<Owner[]> => {
+      const [g, m] = await Promise.all([
+        supabase!.from('groups').select('id,name,position').eq('class_id', a.class_id).order('position'),
+        supabase!.from('class_members').select('student_id,group_id,profiles(full_name)').eq('class_id', a.class_id),
+      ]);
+      if (g.error) throw g.error;
+      if (m.error) throw m.error;
+      const members = (m.data ?? []) as unknown as { student_id: string; group_id: string | null; profiles: { full_name: string } | null }[];
+      if (!isGroup) {
+        return members
+          .map((x) => ({ key: x.student_id, name: x.profiles?.full_name ?? '—' }))
+          .sort((x, y) => x.name.localeCompare(y.name, 'ar'));
+      }
+      return (g.data ?? []).map((grp) => {
+        const names = members.filter((x) => x.group_id === grp.id).map((x) => x.profiles?.full_name ?? '—');
+        return { key: grp.id as string, name: grp.name as string, detail: names.join('، ') };
+      });
+    },
+  });
+  const [open, setOpen] = useState<string | null>(null);
+
+  const rows = useMemo<Row[]>(() => {
+    if (!owners.data || !subs.data) return [];
+    const byOwner = new Map<string, Submission[]>();
+    for (const s of subs.data) {
+      const k = (isGroup ? s.owner_group : s.owner_student) ?? '';
+      byOwner.set(k, [...(byOwner.get(k) ?? []), s]);
+    }
+    const list: Row[] = owners.data.map((o) => {
+      const history = byOwner.get(o.key) ?? [];
+      const latest = history.find((s) => s.is_latest) ?? history[0];
+      return { ...o, history, latest, status: statusOf(latest) };
+    });
+    // Submitted by an owner no longer in the class (left / group removed): still show it.
+    for (const [k, history] of byOwner) {
+      if (owners.data.some((o) => o.key === k)) continue;
+      const latest = history.find((s) => s.is_latest) ?? history[0];
+      list.push({ key: k, name: isGroup ? 'مجموعة سابقة' : latest.submitter_name, history, latest, status: statusOf(latest) });
+    }
+    const order = (r: Row) => (r.latest ? 1 : 0);
+    return list.sort((x, y) => order(x) - order(y));
+  }, [owners.data, subs.data, isGroup]);
+
+  const submitted = rows.filter((r) => r.latest).length;
+  const selected = rows.find((r) => r.key === open);
+
+  if (!owners.isSuccess || !subs.isSuccess) return <div className="h-48 animate-pulse rounded-2xl bg-card" />;
+
+  return (
+    <section data-testid="section-submissions" className="rounded-2xl border border-card-border bg-card">
+      <div className="flex items-center justify-between gap-3 p-4 sm:p-5">
+        <h2 className="font-display text-lg font-semibold">التسليمات</h2>
+        <span data-testid="text-submitted-count" className="font-display text-lg font-bold">
+          سلّم <span className="text-primary">{submitted}</span> من {rows.length}
+        </span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="border-t border-border p-5 text-sm text-muted-foreground">
+          {isGroup ? 'لا توجد مجموعات في هذا الصف بعد.' : 'لا يوجد طلاب في هذا الصف بعد.'}
+        </p>
+      ) : (
+        <div className="overflow-x-auto border-t border-border">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-xs text-muted-foreground">
+                <th className="px-4 py-2 text-start font-medium">{isGroup ? 'المجموعة' : 'الطالب'}</th>
+                <th className="px-4 py-2 text-start font-medium">الحالة</th>
+                <th className="px-4 py-2 text-start font-medium">النسخة</th>
+                <th className="px-4 py-2 text-start font-medium">الوقت</th>
+                <th className="w-8" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr
+                  key={r.key}
+                  data-testid={`row-submission-${r.key}`}
+                  onClick={() => r.latest && setOpen(r.key)}
+                  className={r.latest ? 'cursor-pointer border-t border-border/60 hover:bg-background/40' : 'border-t border-border/60'}
+                >
+                  <td className="px-4 py-3">
+                    <div dir="auto" className="font-medium">{r.name}</div>
+                    {r.detail && <div className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{r.detail}</div>}
+                  </td>
+                  <td className="px-4 py-3"><StatusBadge tone={r.status.tone} label={r.status.label} /></td>
+                  <td className="px-4 py-3 font-display font-bold text-primary" dir="ltr">{r.latest ? `v${r.latest.version}` : '—'}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{r.latest ? formatShort(r.latest.submitted_at) : '—'}</td>
+                  <td className="px-2">{r.latest && <ChevronLeft className="h-4 w-4 text-muted-foreground" />}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Dialog open={!!selected} onOpenChange={(o) => !o && setOpen(null)}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto" dir="rtl">
+          {selected?.latest && <SubmissionDetail a={a} row={selected} isGroup={isGroup} />}
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+function statusOf(latest: Submission | undefined): { tone: StatusTone; label: string } {
+  if (!latest) return { tone: 'red', label: 'لم يسلّم' };
+  return latest.is_late ? { tone: 'yellow', label: 'متأخر' } : { tone: 'green', label: 'سلّم' };
+}
+
+function SubmissionDetail({ a, row, isGroup }: { a: AssignmentFull; row: Row; isGroup: boolean }) {
+  const [versionId, setVersionId] = useState(row.latest!.id);
+  const s = row.history.find((x) => x.id === versionId) ?? row.latest!;
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <DialogTitle className="font-display text-xl">{row.name}</DialogTitle>
+        <p className="mt-1 text-sm text-muted-foreground">
+          <span dir="ltr">v{s.version}</span> · {formatShort(s.submitted_at)}
+          {s.is_late && <span className="text-status-yellow"> · متأخر</span>}
+          {isGroup && (
+            <span className="inline-flex items-center gap-1"> · <Users className="h-3.5 w-3.5" /> سلّمها {s.submitter_name}</span>
+          )}
+        </p>
+        {row.history.length > 1 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {row.history.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setVersionId(v.id)}
+                data-testid={`button-version-${v.version}`}
+                className={
+                  v.id === s.id
+                    ? 'h-8 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground'
+                    : 'h-8 rounded-lg border border-border px-3 text-xs text-muted-foreground hover:text-foreground'
+                }
+              >
+                v{v.version}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {a.tasks.map((t) => {
+        const files = s.files.filter((f) => f.task_id === t.id);
+        return (
+          <section key={t.id}>
+            <h3 className="mb-2 font-display font-semibold">
+              Task {t.letter}
+              {t.title && <span dir="auto" className="ms-2 text-sm font-normal text-muted-foreground">{t.title}</span>}
+            </h3>
+            {files.length ? <SubmittedFiles files={files} inline /> : <p className="text-sm text-muted-foreground">لا ملفات لهذه المهمة</p>}
+          </section>
+        );
+      })}
+
+      {s.answers.length > 0 && (
+        <section>
+          <h3 className="mb-2 font-display font-semibold">أسئلة الفهم</h3>
+          <div className="flex flex-col gap-3">
+            {s.answers.map((x) => (
+              <div key={x.question_id} className="rounded-xl border border-border bg-background p-3">
+                <div dir="auto" className="text-sm font-medium">{x.position}. {x.question}</div>
+                <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{x.answer}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

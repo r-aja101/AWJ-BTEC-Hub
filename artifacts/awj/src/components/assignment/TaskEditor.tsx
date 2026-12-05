@@ -19,14 +19,19 @@ export function TaskEditor({
   task,
   errors,
   canRemove,
+  locked = false,
   onChange,
   onRemove,
+  onBlocked,
 }: {
   task: EdTask;
   errors: Errors;
   canRemove: boolean;
+  /** Students already submitted: saved tasks/criteria can't be deleted, saved levels can't change. */
+  locked?: boolean;
   onChange: (t: EdTask) => void;
   onRemove: () => void;
+  onBlocked?: (message: string) => void;
 }) {
   const taskError = errors[`task:${task.key}`];
   const set = (criteria: EdCriterion[]) => onChange(renumber({ ...task, criteria }));
@@ -50,7 +55,7 @@ export function TaskEditor({
         {canRemove && (
           <button
             type="button"
-            onClick={onRemove}
+            onClick={() => (locked && task.id ? onBlocked?.(`لا يمكن حذف Task ${task.letter}: عليها تسليمات من الطلاب`) : onRemove())}
             aria-label={`حذف المهمة ${task.letter}`}
             data-testid={`button-remove-task-${task.letter}`}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-status-red-soft hover:text-status-red"
@@ -67,8 +72,13 @@ export function TaskEditor({
             key={c.key}
             c={c}
             errors={errors}
+            levelLocked={locked && !!c.id}
             onChange={(next) => set(task.criteria.map((x) => (x.key === c.key ? next : x)))}
-            onRemove={() => set(task.criteria.filter((x) => x.key !== c.key))}
+            onRemove={() =>
+              locked && c.id
+                ? onBlocked?.(`لا يمكن حذف المعيار ${c.code}: عليه تسليمات من الطلاب`)
+                : set(task.criteria.filter((x) => x.key !== c.key))
+            }
           />
         ))}
       </div>
@@ -91,7 +101,19 @@ export function TaskEditor({
   );
 }
 
-function CriterionRow({ c, errors, onChange, onRemove }: { c: EdCriterion; errors: Errors; onChange: (c: EdCriterion) => void; onRemove: () => void }) {
+function CriterionRow({
+  c,
+  errors,
+  levelLocked,
+  onChange,
+  onRemove,
+}: {
+  c: EdCriterion;
+  errors: Errors;
+  levelLocked: boolean;
+  onChange: (c: EdCriterion) => void;
+  onRemove: () => void;
+}) {
   const codeError = errors[`code:${c.key}`];
   const textError = errors[`text:${c.key}`];
   return (
@@ -101,8 +123,10 @@ function CriterionRow({ c, errors, onChange, onRemove }: { c: EdCriterion; error
           value={c.level}
           onChange={(e) => onChange({ ...c, level: e.target.value as CriterionLevel })}
           aria-label="المستوى"
+          disabled={levelLocked}
+          title={levelLocked ? 'لا يتغير المستوى بعد وجود تسليمات' : undefined}
           data-testid={`select-level-${c.key}`}
-          className={cn(controlBase, 'w-16 shrink-0 cursor-pointer text-center font-display font-bold', LEVEL_TONE[c.level], 'border-input')}
+          className={cn(controlBase, 'w-16 shrink-0 cursor-pointer text-center font-display font-bold disabled:cursor-not-allowed disabled:opacity-70', LEVEL_TONE[c.level], 'border-input')}
         >
           {LEVELS.map((l) => (
             <option key={l} value={l}>{l}</option>

@@ -16,6 +16,7 @@ import StudentJoin from '@/pages/student-join';
 import TeacherClass from '@/pages/teacher-class';
 import AssignmentEditor from '@/pages/assignment-editor';
 import AssignmentPage from '@/pages/assignment-view';
+import StudentAssignment from '@/pages/student-assignment';
 import ProfilePage from '@/pages/profile';
 import {
   Route,
@@ -66,10 +67,10 @@ function Router() {
           <RequireUser roles={['teacher']}><AssignmentEditor /></RequireUser>
         </Route>
         <Route path="/t/assignments/:id">
-          <RequireUser roles={['teacher']}><AssignmentPage as="teacher" /></RequireUser>
+          <RequireUser roles={['teacher']}><AssignmentPage /></RequireUser>
         </Route>
         <Route path="/s/assignments/:id">
-          <RequireUser roles={['student']}><AssignmentPage as="student" /></RequireUser>
+          <RequireUser roles={['student']}><StudentAssignment /></RequireUser>
         </Route>
         <Route path="/s/join">
           <RequireUser roles={['student']}><StudentJoin /></RequireUser>

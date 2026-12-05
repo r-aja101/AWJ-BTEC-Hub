@@ -16,6 +16,10 @@ import {
 
 export interface EdCriterion {
   key: string;
+  /** Saved criterion id (kept across edits so grades/submissions stay linked). */
+  id?: string;
+  /** Level as saved; locked once students have submitted. */
+  savedLevel?: CriterionLevel;
   level: CriterionLevel;
   code: string;
   /** Once the teacher types a code we stop regenerating it. */
@@ -28,6 +32,7 @@ export interface EdCriterion {
 
 export interface EdTask {
   key: string;
+  id?: string;
   letter: string;
   title: string;
   criteria: EdCriterion[];
@@ -97,6 +102,8 @@ export function fromAssignment(a: AssignmentFull): EditorState {
   const tasks: EdTask[] = a.tasks.map((t) => {
     const criteria: EdCriterion[] = t.criteria.map((c) => ({
       key: key(),
+      id: c.id,
+      savedLevel: c.level,
       level: c.level,
       code: c.code,
       codeEdited: c.code !== '',
@@ -104,7 +111,7 @@ export function fromAssignment(a: AssignmentFull): EditorState {
       verb: c.verb,
       verbEdited: c.verb !== inferVerb(c.description),
     }));
-    return { key: key(), letter: t.letter, title: t.title ?? '', criteria: criteria.length ? criteria : [newCriterion('P')] };
+    return { key: key(), id: t.id, letter: t.letter, title: t.title ?? '', criteria: criteria.length ? criteria : [newCriterion('P')] };
   });
   // Saved codes that still match the automatic pattern keep updating automatically.
   const fixed = tasks.map((t) => {
@@ -132,7 +139,12 @@ export interface Payload {
   submission_mode: SubmissionMode;
   file_path: string | null;
   file_name: string | null;
-  tasks: { letter: string; title: string | null; criteria: { level: CriterionLevel; code: string; description: string; verb: CriterionVerb | null }[] }[];
+  tasks: {
+    id?: string;
+    letter: string;
+    title: string | null;
+    criteria: { id?: string; level: CriterionLevel; code: string; description: string; verb: CriterionVerb | null }[];
+  }[];
   questions: string[];
   checklist: string[];
 }
@@ -141,7 +153,13 @@ export interface Payload {
  * Validate for "save draft" or "publish" and build the RPC payload.
  * Blank criteria/questions/checks are dropped. On publish, completely empty tasks are dropped.
  */
-export function validate(s: EditorState, publish: boolean, classGroups: number): { errors: Errors; payload: Payload } {
+export function validate(
+  s: EditorState,
+  publish: boolean,
+  classGroups: number,
+  /** Saved deadline of a published assignment: an unchanged (even past) deadline is fine. */
+  savedDueLocal: string | null = null,
+): { errors: Errors; payload: Payload } {
   const errors: Errors = {};
   if (!s.classId) errors.class = 'اختر الصف';
   const title = s.title.trim();
@@ -151,7 +169,7 @@ export function validate(s: EditorState, publish: boolean, classGroups: number):
   const dueIso = s.dueLocal ? ammanLocalToIso(s.dueLocal) : null;
   if (publish) {
     if (!dueIso) errors.due = 'اختر موعد التسليم';
-    else if (new Date(dueIso).getTime() <= Date.now()) errors.due = 'الموعد يجب أن يكون بعد الآن';
+    else if (new Date(dueIso).getTime() <= Date.now() && s.dueLocal !== savedDueLocal) errors.due = 'الموعد يجب أن يكون بعد الآن';
   }
 
   const seen = new Map<string, string>();
@@ -170,7 +188,7 @@ export function validate(s: EditorState, publish: boolean, classGroups: number):
       if (!CODE_PATTERN.test(code)) errors[`code:${c.key}`] = 'كود غير صالح، مثل A.P1';
       else if (seen.has(code)) errors[`code:${c.key}`] = 'الكود مكرر';
       else seen.set(code, c.key);
-      criteria.push({ level: c.level, code, description: text, verb: c.verb });
+      criteria.push({ id: c.id, level: c.level, code, description: text, verb: c.verb });
     }
     total += criteria.length;
     const taskTitle = t.title.trim();
@@ -179,7 +197,7 @@ export function validate(s: EditorState, publish: boolean, classGroups: number):
       if (taskTitle) errors[`task:${t.key}`] = 'أضف معياراً لهذه المهمة أو احذفها';
       continue; // empty task: dropped on publish
     }
-    tasks.push({ letter: t.letter, title: taskTitle || null, criteria });
+    tasks.push({ id: t.id, letter: t.letter, title: taskTitle || null, criteria });
   }
   if (publish && total === 0) errors[firstTextKey ? `text:${firstTextKey}` : 'criteria'] = 'اكتب نص معيار واحد على الأقل';
 
@@ -247,6 +265,20 @@ export function serverError(message: string, s: EditorState): Errors {
       return { criteria: 'اكتب نص معيار واحد على الأقل' };
     case 'AWJ_ALREADY_PUBLISHED':
       return { form: 'هذا الواجب منشور مسبقاً' };
+    case 'AWJ_TASK_HAS_SUBMISSIONS': {
+      const t = s.tasks.find((x) => x.letter === arg);
+      return { form: `لا يمكن حذف المهمة ${arg ?? ''}: عليها تسليمات من الطلاب`, ...(t ? { [`task:${t.key}`]: 'عليها تسليمات، لا يمكن حذفها' } : {}) };
+    }
+    case 'AWJ_CRITERION_HAS_SUBMISSIONS':
+      return { form: `لا يمكن حذف المعيار ${arg ?? ''}: عليه تسليمات من الطلاب` };
+    case 'AWJ_LOCKED_LEVEL': {
+      const c = arg && findCrit(arg);
+      return c ? { [`code:${c.key}`]: 'لا يمكن تغيير المستوى بعد وجود تسليمات' } : { form: 'لا يمكن تغيير مستوى معيار بعد وجود تسليمات' };
+    }
+    case 'AWJ_LOCKED_MODE':
+      return { mode: 'لا يمكن تغيير طريقة التسليم بعد وجود تسليمات' };
+    case 'AWJ_LOCKED_CLASS':
+      return { class: 'لا يمكن نقل الواجب لصف آخر بعد وجود تسليمات' };
     default:
       return { form: 'تعذّر الحفظ، حاول مرة أخرى' };
   }

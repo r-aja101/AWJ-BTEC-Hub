@@ -1,6 +1,6 @@
 import { Link } from 'wouter';
-import { ChevronLeft } from 'lucide-react';
-import { StatusBadge } from '@/components/shared';
+import { ChevronLeft, Pencil } from 'lucide-react';
+import { StatusBadge, type StatusTone } from '@/components/shared';
 import { formatDue, timeLeft, type AssignmentStatus } from '@/lib/assignments';
 import { cn } from '@/lib/utils';
 
@@ -12,16 +12,30 @@ export interface AssignmentCardData {
   subtitle?: string | null;
 }
 
-/** Assignment card for lists. Teacher: draft/published. Student: "لازم تسلّم" + time left. */
-export function AssignmentCard({ a, href, as }: { a: AssignmentCardData; href: string; as: 'teacher' | 'student' }) {
+/**
+ * Assignment card for lists.
+ * Teacher: draft badge + "تعديل" button. Student: a status badge (لازم تسلّم / سُلِّم / متأخر).
+ */
+export function AssignmentCard({
+  a,
+  href,
+  as,
+  editHref,
+  badge,
+}: {
+  a: AssignmentCardData;
+  href: string;
+  as: 'teacher' | 'student';
+  editHref?: string;
+  badge?: { tone: StatusTone; label: string } | null;
+}) {
   const left = a.due_at ? timeLeft(a.due_at) : null;
   return (
-    <Link
-      href={href}
+    <div
       data-testid={`card-assignment-${a.id}`}
-      className="group flex items-center justify-between gap-4 rounded-2xl border border-card-border bg-card p-4 transition-colors hover:border-primary/50"
+      className="group relative flex items-center justify-between gap-3 rounded-2xl border border-card-border bg-card p-4 transition-colors hover:border-primary/50"
     >
-      <div className="min-w-0 flex-1">
+      <Link href={href} data-testid={`link-assignment-${a.id}`} className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-2xl">
         <div className="flex flex-wrap items-center gap-2">
           <span dir="auto" className="truncate font-display font-semibold">{a.title}</span>
           {as === 'teacher' && a.status === 'draft' && (
@@ -35,11 +49,21 @@ export function AssignmentCard({ a, href, as }: { a: AssignmentCardData; href: s
             <span className={cn('font-medium', left.past ? '' : left.soon ? 'text-status-red' : 'text-foreground/80')}>· {left.text}</span>
           )}
         </div>
-      </div>
+      </Link>
       <div className="flex shrink-0 items-center gap-2">
-        {as === 'student' && left && !left.past && <StatusBadge tone="red" label="لازم تسلّم" />}
+        {badge && <StatusBadge tone={badge.tone} label={badge.label} data-testid={`badge-assignment-status-${a.id}`} />}
+        {editHref && (
+          <Link
+            href={editHref}
+            data-testid={`link-edit-assignment-${a.id}`}
+            className="relative z-10 inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            تعديل
+          </Link>
+        )}
         <ChevronLeft className="h-5 w-5 text-muted-foreground transition-transform group-hover:-translate-x-1" />
       </div>
-    </Link>
+    </div>
   );
 }

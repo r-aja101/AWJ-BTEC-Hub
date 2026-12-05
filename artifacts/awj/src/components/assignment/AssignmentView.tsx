@@ -12,7 +12,16 @@ const LEVEL_CHIP: Record<CriterionLevel, string> = {
 };
 
 /** Read-only assignment: deadline, tasks + criteria, questions, checks, file. Used by teacher and student. */
-export function AssignmentView({ a }: { a: AssignmentFull }) {
+export function AssignmentView({
+  a,
+  renderTaskFooter,
+  showQuestions = true,
+}: {
+  a: AssignmentFull;
+  /** Extra content under each task's criteria (student: upload zone / submitted files). */
+  renderTaskFooter?: (task: AssignmentFull['tasks'][number]) => React.ReactNode;
+  showQuestions?: boolean;
+}) {
   const left = a.due_at ? timeLeft(a.due_at) : null;
   return (
     <div className="flex flex-col gap-5">
@@ -50,10 +59,11 @@ export function AssignmentView({ a }: { a: AssignmentFull }) {
               </li>
             ))}
           </ul>
+          {renderTaskFooter?.(t)}
         </section>
       ))}
 
-      {a.understanding_questions.length > 0 && (
+      {showQuestions && a.understanding_questions.length > 0 && (
         <ListCard icon={<HelpCircle className="h-5 w-5 text-primary" />} title="أسئلة الفهم" items={a.understanding_questions.map((q) => q.question)} testId="view-questions" />
       )}
       {a.checklist_items.length > 0 && (

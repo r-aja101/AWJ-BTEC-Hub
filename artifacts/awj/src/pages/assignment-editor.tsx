@@ -59,6 +59,19 @@ export default function AssignmentEditor() {
     },
   });
 
+  const submissionCount = useQuery({
+    queryKey: ['assignment-submission-count', editingId],
+    enabled: !!editingId,
+    queryFn: async () => {
+      const { count, error } = await supabase!
+        .from('submissions')
+        .select('id', { count: 'exact', head: true })
+        .eq('assignment_id', editingId!);
+      if (error) throw error;
+      return count ?? 0;
+    },
+  });
+
   const existing = useQuery({
     queryKey: ['assignment', editingId],
     enabled: !!editingId,
@@ -71,9 +84,8 @@ export default function AssignmentEditor() {
 
   if (profile && !(isActive(profile) && profile.role === 'teacher')) return <Redirect to={homePathFor(profile)} replace />;
   if (editingId && existing.isSuccess && !existing.data) return <Redirect to="/t" replace />;
-  if (existing.data?.status === 'published') return <Redirect to={`/t/assignments/${existing.data.id}`} replace />;
 
-  const ready = classes.isSuccess && (!editingId || existing.isSuccess);
+  const ready = classes.isSuccess && (!editingId || (existing.isSuccess && submissionCount.isSuccess));
   if (!ready || !profile) {
     return (
       <PageShell width="default">
@@ -105,6 +117,7 @@ export default function AssignmentEditor() {
       userId={profile.id}
       classes={classes.data}
       existing={existing.data ?? null}
+      hasSubmissions={(submissionCount.data ?? 0) > 0}
       initialClass={initialClass}
     />
   );
@@ -114,13 +127,17 @@ function EditorForm({
   userId,
   classes,
   existing,
+  hasSubmissions,
   initialClass,
 }: {
   userId: string;
   classes: TeacherClass[];
   existing: AssignmentFull | null;
+  hasSubmissions: boolean;
   initialClass: string;
 }) {
+  const published = existing?.status === 'published';
+  const locked = published && hasSubmissions;
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -131,9 +148,10 @@ function EditorForm({
   const [extrasOpen, setExtrasOpen] = useState(() => !!existing && (existing.understanding_questions.length > 0 || existing.checklist_items.length > 0 || !!existing.file_path || existing.allow_late || existing.submission_mode === 'group'));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const savedFile = useRef(existing?.file_path ?? null);
+  const savedDueLocal = useMemo(() => (published && existing?.due_at ? fromAssignment(existing).dueLocal : null), [existing, published]);
 
   const groupsInClass = classes.find((c) => c.id === state.classId)?.groups[0]?.count ?? 0;
-  const backHref = state.classId ? `/t/classes/${state.classId}` : '/t';
+  const backHref = published ? `/t/assignments/${id}` : state.classId ? `/t/classes/${state.classId}` : '/t';
 
   const patch = (p: Partial<EditorState>) => {
     setState((s) => ({ ...s, ...p }));
@@ -160,7 +178,7 @@ function EditorForm({
   }, [errors]);
 
   async function save(publish: boolean) {
-    const { errors: errs, payload } = validate(state, publish, groupsInClass);
+    const { errors: errs, payload } = validate(state, publish, groupsInClass, savedDueLocal);
     if (Object.keys(errs).some((k) => k.startsWith('q:') || k.startsWith('c:') || k === 'mode')) setExtrasOpen(true);
     setErrors(errs);
     if (Object.keys(errs).length) return;
@@ -203,7 +221,10 @@ function EditorForm({
 
       void queryClient.invalidateQueries({ queryKey: ['class-assignments'] });
       void queryClient.invalidateQueries({ queryKey: ['assignment', id] });
-      if (publish) {
+      if (published) {
+        toast({ title: 'تم حفظ التعديلات' });
+        navigate(`/t/assignments/${id}`);
+      } else if (publish) {
         toast({ title: 'تم نشر الواجب' });
         navigate(`/t/classes/${state.classId}`);
       } else {
@@ -239,8 +260,15 @@ function EditorForm({
             رجوع
           </Link>
           <h1 data-testid="text-editor-title" className="mt-3 font-display text-3xl font-bold">
-            {existing ? 'تعديل المسودة' : 'واجب جديد'}
+            {published ? 'تعديل الواجب' : existing ? 'تعديل المسودة' : 'واجب جديد'}
           </h1>
+          {published && (
+            <p data-testid="text-edit-note" className={cn('mt-3 rounded-xl border p-3 text-sm', locked ? 'border-status-yellow-border bg-status-yellow-soft' : 'border-border bg-card')}>
+              {locked
+                ? 'عليه تسليمات من الطلاب: يمكنك تعديل النصوص والعناوين والموعد والأسئلة وإضافة معايير ومهام، لكن لا يمكن حذف مهمة أو معيار موجود ولا تغيير مستواه.'
+                : 'الواجب منشور، والتعديلات تظهر للطلاب فوراً.'}
+            </p>
+          )}
         </div>
 
         <form onSubmit={(e) => { e.preventDefault(); void save(true); }} noValidate className="mt-8 flex flex-col gap-5">
@@ -251,6 +279,7 @@ function EditorForm({
                 id="assignment-class"
                 value={state.classId}
                 onChange={(e) => patch({ classId: e.target.value })}
+                disabled={locked}
                 aria-invalid={!!errors.class}
                 data-testid="select-class"
                 className={cn(inputCls, 'cursor-pointer', errors.class ? 'border-status-red' : 'border-input', !state.classId && 'text-muted-foreground')}
@@ -299,6 +328,8 @@ function EditorForm({
               task={t}
               errors={errors}
               canRemove={state.tasks.length > 1}
+              locked={locked}
+              onBlocked={(message) => toast({ title: message, variant: 'destructive' })}
               onChange={(next) => {
                 setState((s) => ({ ...s, tasks: s.tasks.map((x) => (x.key === t.key ? next : x)) }));
                 setErrors((e) => {
@@ -328,11 +359,11 @@ function EditorForm({
             </button>
           )}
 
-          <ExtraOptions state={state} errors={errors} open={extrasOpen} onOpenChange={setExtrasOpen} onChange={patch} />
+          <ExtraOptions state={state} errors={errors} open={extrasOpen} onOpenChange={setExtrasOpen} onChange={patch} modeLocked={locked} />
 
           <FormAlert message={errors.form ?? null} />
 
-          {existing && (
+          {existing && !published && (
             <button
               type="button"
               onClick={() => setConfirmDelete(true)}
@@ -346,7 +377,7 @@ function EditorForm({
           {/* Sticky actions */}
           <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/90 backdrop-blur">
             <div className="mx-auto flex max-w-3xl gap-3 px-4 py-3 sm:px-6">
-              <button
+              {!published && <button
                 type="button"
                 onClick={() => void save(false)}
                 disabled={!!busy}
@@ -355,7 +386,7 @@ function EditorForm({
               >
                 {busy === 'draft' && <Spinner />}
                 حفظ كمسودة
-              </button>
+              </button>}
               <button
                 type="submit"
                 disabled={!!busy}
@@ -363,7 +394,7 @@ function EditorForm({
                 className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
               >
                 {busy === 'publish' && <Spinner />}
-                نشر
+                {published ? 'حفظ التعديلات' : 'نشر'}
               </button>
             </div>
           </div>

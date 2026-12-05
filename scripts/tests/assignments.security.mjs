@@ -92,7 +92,13 @@ try {
   ok(await visible('assignments?select=id', pend.token) === 0 && await visible('assignments?select=id') === 0 && await visible('criteria?select=id') === 0 && (await storageDownload(BUCKET, fileOk)).status >= 400, 'pending user and anon see nothing');
 
   // --- published assignments are locked
-  ok(err(await save(d1, k1.id, sample(), false, tA.token)).includes('AWJ_ALREADY_PUBLISHED') && err(await rpc('delete_assignment', { p_id: d1 }, tA.token)).includes('AWJ_ALREADY_PUBLISHED'), 'published assignment cannot be re-saved or deleted');
+  ok(err(await rpc('delete_assignment', { p_id: d1 }, tA.token)).includes('AWJ_ALREADY_PUBLISHED'), 'published assignment cannot be deleted');
+  const fileArgs = { file_path: fileOk, file_name: 'ملف الواجب.txt' };
+  ok((await save(d1, k1.id, sample({ ...fileArgs, title: 'عنوان معدّل' }), false, tA.token)).status === 200 &&
+     (await rest(`assignments?select=status,title&id=eq.${d1}`, s1.token)).json[0]?.status === 'published', 'published assignment can be edited (no submissions yet) and stays published');
+  ok(err(await save(d1, k1.id, sample({ ...fileArgs, tasks: [] }), false, tA.token)).includes('AWJ_NO_CRITERIA') &&
+     err(await save(d1, k1.id, sample({ ...fileArgs, due_at: inDays(-1) }), false, tA.token)).includes('AWJ_DUE_PAST'), 'an edited published assignment must stay publishable');
+  ok(failed(await save(d1, k1.id, sample(fileArgs), false, tA2.token)), 'another teacher cannot edit the published assignment');
 
   // --- group mode works once the class has groups
   await rpc('auto_group', { p_class: k1.id, p_count: 1 }, tA.token);
@@ -108,8 +114,11 @@ try {
   // --- disabled users
   await rpc('set_user_disabled', { p_id: tA.id, p_disabled: true }, A.token);
   ok(failed(await save(randomUUID(), k1.id, sample(), false, tA.token)) && await visible('assignments?select=id', tA.token) === 0, 'disabled teacher cannot save or see assignments');
-  await rpc('set_user_disabled', { p_id: s1.id, p_disabled: true }, A.token);
-  ok(await visible('assignments?select=id', s1.token) === 0 && (await storageDownload(BUCKET, fileOk, s1.token)).status >= 400, 'disabled student sees nothing and cannot download');
+  const dis = await rpc('set_user_disabled', { p_id: s1.id, p_disabled: true }, A.token);
+  ok(dis.status < 300, `coordinator disables the student (${dis.status})`);
+  ok(await visible('assignments?select=id', s1.token) === 0, 'disabled student sees no assignments');
+  const disDl = await storageDownload(BUCKET, fileOk, s1.token);
+  ok(disDl.status >= 400, `disabled student cannot download (${disDl.status})`);
   ok(failed(await rpc('can_see_assignment', { p_assignment: d1 })), 'anon cannot call helper functions');
   console.log(`  info: tag ${tag}`);
 } finally {

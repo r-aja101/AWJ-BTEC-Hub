@@ -10,6 +10,7 @@ import { SCHOOL_CODE_PATTERN, homePathFor, isActive, normalizeSchoolCode } from 
 import { awjErrorCode, type JoinResult, type MyClass } from '@/lib/classes';
 import { cn } from '@/lib/utils';
 import { AssignmentCard } from '@/components/assignment/AssignmentCard';
+import { studentStatus } from '@/lib/submissions';
 
 /** Student home for now (/s/join): join a class by its code + "صفوفي". */
 export default function StudentJoin() {
@@ -44,11 +45,23 @@ export default function StudentJoin() {
     queryFn: async () => {
       const { data, error: e } = await supabase!
         .from('assignments')
-        .select('id,title,due_at,status,classes(name)')
+        .select('id,title,due_at,status,allow_late,classes(name)')
         .eq('status', 'published')
         .order('due_at', { ascending: true });
       if (e) throw e;
-      return (data ?? []) as unknown as { id: string; title: string; due_at: string; status: 'published'; classes: { name: string } | null }[];
+      return (data ?? []) as unknown as { id: string; title: string; due_at: string; status: 'published'; allow_late: boolean; classes: { name: string } | null }[];
+    },
+  });
+
+  // Latest version per assignment (own or own group's; RLS limits what we see).
+  const latest = useQuery({
+    queryKey: ['student-latest', profile?.id],
+    enabled: !!profile?.id,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error: e } = await supabase!.from('submissions').select('assignment_id,version,is_late').eq('is_latest', true);
+      if (e) throw e;
+      return new Map((data ?? []).map((x) => [x.assignment_id as string, x as { version: number; is_late: boolean }]));
     },
   });
 
@@ -102,7 +115,13 @@ export default function StudentJoin() {
               const open = list.filter((a) => new Date(a.due_at).getTime() > now);
               const closed = list.filter((a) => new Date(a.due_at).getTime() <= now).reverse();
               return [...open, ...closed].map((a) => (
-                <AssignmentCard key={a.id} a={{ ...a, subtitle: a.classes?.name }} as="student" href={`/s/assignments/${a.id}`} />
+                <AssignmentCard
+                  key={a.id}
+                  a={{ ...a, subtitle: a.classes?.name }}
+                  as="student"
+                  href={`/s/assignments/${a.id}`}
+                  badge={latest.isSuccess ? studentStatus(a.due_at, a.allow_late, latest.data.get(a.id), now) : null}
+                />
               ));
             })()}
           </div>

@@ -21,9 +21,20 @@ export async function admin(path, method = 'GET', body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
+// Supabase Auth rate-limits sign-ups/sign-ins per IP; the whole suite creates many users, so wait and retry on 429.
+async function authFetch(url, init) {
+  for (let i = 0; ; i++) {
+    const r = await fetch(url, init);
+    if (r.status !== 429 || i >= 20) return r;
+    await r.text();
+    if (i === 0) console.log('  info: auth rate limit reached, waiting...');
+    await new Promise((res) => setTimeout(res, 20000));
+  }
+}
+
 // Real public signup, exactly like the app does it.
 export async function signup(email, meta) {
-  const r = await fetch(`${URL_}/auth/v1/signup`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: PW, data: meta }) });
+  const r = await authFetch(`${URL_}/auth/v1/signup`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: PW, data: meta }) });
   const j = await r.json().catch(() => null);
   const id = j?.user?.id ?? j?.id;
   if (r.status === 200 && id) createdUsers.push(id);
@@ -31,7 +42,7 @@ export async function signup(email, meta) {
 }
 
 export async function signin(email, password = PW) {
-  const r = await fetch(`${URL_}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+  const r = await authFetch(`${URL_}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
   const j = await r.json().catch(() => null);
   return { status: r.status, token: j?.access_token };
 }

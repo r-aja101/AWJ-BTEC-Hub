@@ -85,7 +85,13 @@ export default function TeacherClass() {
       toast({ title: `تم التوزيع على ${groupCount} مجموعات` });
       invalidate();
     },
-    onError: () => toast({ title: 'تعذّر التوزيع، حاول مرة أخرى', variant: 'destructive' }),
+    onError: (e: Error) =>
+      toast({
+        title: e.message.includes('AWJ_GROUP_SUBMISSIONS')
+          ? 'لا يمكن إعادة التوزيع: بعض المجموعات سلّمت واجبات. انقل الطلاب يدوياً.'
+          : 'تعذّر التوزيع، حاول مرة أخرى',
+        variant: 'destructive',
+      }),
   });
 
   const move = useMutation({
@@ -159,7 +165,13 @@ export default function TeacherClass() {
         ) : (
           <div className="grid gap-2 md:grid-cols-2">
             {assignments.data!.map((a) => (
-              <AssignmentCard key={a.id} a={a} as="teacher" href={a.status === 'draft' ? `/t/assignments/${a.id}/edit` : `/t/assignments/${a.id}`} />
+              <AssignmentCard
+                key={a.id}
+                a={a}
+                as="teacher"
+                href={a.status === 'draft' ? `/t/assignments/${a.id}/edit` : `/t/assignments/${a.id}`}
+                editHref={a.status === 'published' ? `/t/assignments/${a.id}/edit` : undefined}
+              />
             ))}
           </div>
         )}

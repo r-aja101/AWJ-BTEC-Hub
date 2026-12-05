@@ -1,15 +1,17 @@
 import { Link, Redirect, useParams } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Pencil } from 'lucide-react';
 import { AppHeader, PageShell } from '@/components/shared';
 import { AssignmentView } from '@/components/assignment/AssignmentView';
+import { SubmissionsTable } from '@/components/submission/SubmissionsTable';
 import { useAuth } from '@/contexts/auth';
 import { supabase } from '@/lib/supabase';
 import { homePathFor, isActive } from '@/lib/auth';
 import { ASSIGNMENT_FULL_SELECT, sortAssignment, type AssignmentFull } from '@/lib/assignments';
 
-/** Read-only assignment page: /t/assignments/:id (teacher) and /s/assignments/:id (student). */
-export default function AssignmentPage({ as }: { as: 'teacher' | 'student' }) {
+/** Teacher assignment page (/t/assignments/:id): the assignment + who submitted. */
+export default function AssignmentPage() {
+  const as = 'teacher' as const;
   const { id } = useParams<{ id: string }>();
   const { profile } = useAuth();
 
@@ -27,9 +29,9 @@ export default function AssignmentPage({ as }: { as: 'teacher' | 'student' }) {
   });
 
   if (profile && !(isActive(profile) && profile.role === as)) return <Redirect to={homePathFor(profile)} replace />;
-  const home = as === 'teacher' ? '/t' : '/s/join';
+  const home = '/t';
   if (q.isSuccess && !q.data) return <Redirect to={home} replace />;
-  if (as === 'teacher' && q.data?.status === 'draft') return <Redirect to={`/t/assignments/${id}/edit`} replace />;
+  if (q.data?.status === 'draft') return <Redirect to={`/t/assignments/${id}/edit`} replace />;
   const a = q.data;
 
   return (
@@ -38,23 +40,33 @@ export default function AssignmentPage({ as }: { as: 'teacher' | 'student' }) {
       <div className="mx-auto max-w-3xl pb-16">
         <div className="mt-10 animate-rise">
           <Link
-            href={as === 'teacher' && a ? `/t/classes/${a.class_id}` : home}
+            href={a ? `/t/classes/${a.class_id}` : home}
             data-testid="link-back"
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowRight className="h-4 w-4" />
-            {as === 'teacher' ? a?.classes?.name ?? 'رجوع' : 'واجباتي'}
+            {a?.classes?.name ?? 'رجوع'}
           </Link>
           {a ? (
             <>
-              <h1 data-testid="text-assignment-title" dir="auto" className="mt-3 font-display text-3xl font-bold">{a.title}</h1>
-              {as === 'student' && a.classes && <p className="mt-1 text-muted-foreground">{a.classes.name}</p>}
+              <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+                <h1 data-testid="text-assignment-title" dir="auto" className="font-display text-3xl font-bold">{a.title}</h1>
+                <Link
+                  href={`/t/assignments/${a.id}/edit`}
+                  data-testid="link-edit-assignment"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium transition-colors hover:border-primary/60"
+                >
+                  <Pencil className="h-4 w-4" />
+                  تعديل
+                </Link>
+              </div>
             </>
           ) : (
             <div className="mt-3 h-9 w-64 animate-pulse rounded-lg bg-card" />
           )}
         </div>
-        <div className="mt-8 animate-rise" style={{ animationDelay: '60ms' }}>
+        <div className="mt-8 flex flex-col gap-6 animate-rise" style={{ animationDelay: '60ms' }}>
+          {a && <SubmissionsTable a={a} />}
           {a ? <AssignmentView a={a} /> : <div className="h-72 animate-pulse rounded-2xl bg-card" />}
         </div>
       </div>

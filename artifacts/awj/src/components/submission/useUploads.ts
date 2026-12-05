@@ -1,0 +1,125 @@
+import { useCallback, useRef, useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import {
+  SUBMISSIONS_BUCKET,
+  classify,
+  compressImage,
+  extractText,
+  fileProblem,
+  newUploadPath,
+  sha256Hex,
+  uploadWithProgress,
+  type FileKind,
+  type SubmissionFile,
+} from '@/lib/submissions';
+
+export interface UploadItem {
+  key: string;
+  taskId: string;
+  name: string;
+  kind: FileKind | null;
+  size: number;
+  status: 'working' | 'done' | 'error';
+  stage: 'prepare' | 'upload';
+  progress: number;
+  error?: string;
+  path?: string;
+  sha?: string;
+  text?: string | null;
+  /** Already part of an earlier version (kept when submitting a new version). */
+  reused: boolean;
+}
+
+let seq = 0;
+
+/** Upload queue for one assignment: compress → hash + extract text → upload with progress. */
+export function useUploads(userId: string, assignmentId: string) {
+  const [items, setItems] = useState<UploadItem[]>([]);
+  const removed = useRef(new Set<string>());
+
+  const update = useCallback((key: string, patch: Partial<UploadItem>) => {
+    setItems((list) => list.map((x) => (x.key === key ? { ...x, ...patch } : x)));
+  }, []);
+
+  const process = useCallback(
+    async (key: string, original: File) => {
+      const type = classify(original);
+      if (!type) return update(key, { status: 'error', error: 'نوع الملف غير مسموح' });
+      try {
+        const file = type.kind === 'image' ? await compressImage(original) : original;
+        const problem = fileProblem(file, type.kind);
+        if (problem) return update(key, { status: 'error', error: problem, size: file.size });
+        update(key, { size: file.size, stage: 'upload' });
+
+        const path = newUploadPath(userId, assignmentId, original.name);
+        const [sha, text] = await Promise.all([
+          sha256Hex(file),
+          extractText(file, type.kind, original.name),
+          uploadWithProgress(path, file, classify(file)?.mime ?? type.mime, (p) => update(key, { progress: p })),
+        ]);
+        if (removed.current.has(key)) {
+          void supabase!.storage.from(SUBMISSIONS_BUCKET).remove([path]);
+          return;
+        }
+        update(key, { status: 'done', progress: 1, path, sha, text });
+      } catch {
+        update(key, { status: 'error', error: 'تعذّر رفع الملف، احذفه وحاول مرة أخرى' });
+      }
+    },
+    [assignmentId, update, userId],
+  );
+
+  const add = useCallback(
+    (taskId: string, files: FileList | File[]) => {
+      const fresh = Array.from(files).map((f) => {
+        const item: UploadItem = {
+          key: `u${++seq}`,
+          taskId,
+          name: f.name,
+          kind: classify(f)?.kind ?? null,
+          size: f.size,
+          status: 'working',
+          stage: 'prepare',
+          progress: 0,
+          reused: false,
+        };
+        return { item, file: f };
+      });
+      setItems((list) => [...list, ...fresh.map((x) => x.item)]);
+      for (const { item, file } of fresh) void process(item.key, file);
+    },
+    [process],
+  );
+
+  const remove = useCallback((key: string) => {
+    removed.current.add(key);
+    setItems((list) => {
+      const it = list.find((x) => x.key === key);
+      // Free storage for fresh uploads; files of earlier versions stay (they are part of history).
+      if (it?.path && !it.reused) void supabase!.storage.from(SUBMISSIONS_BUCKET).remove([it.path]);
+      return list.filter((x) => x.key !== key);
+    });
+  }, []);
+
+  /** Start a new version from the files of an earlier one. */
+  const reset = useCallback((files: SubmissionFile[] = []) => {
+    setItems(
+      files.map((f) => ({
+        key: `u${++seq}`,
+        taskId: f.task_id,
+        name: f.file_name,
+        kind: f.kind,
+        size: f.size_bytes,
+        status: 'done',
+        stage: 'upload',
+        progress: 1,
+        path: f.path,
+        sha: f.sha256,
+        text: null,
+        reused: true,
+      })),
+    );
+  }, []);
+
+  return { items, add, remove, reset };
+}

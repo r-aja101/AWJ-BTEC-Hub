@@ -11,7 +11,9 @@ export function ExtraOptions({
   open,
   onOpenChange,
   onChange,
+  modeLocked = false,
 }: {
+  modeLocked?: boolean;
   state: EditorState;
   errors: Errors;
   open: boolean;
@@ -56,14 +58,16 @@ export function ExtraOptions({
                   key={m}
                   type="button"
                   onClick={() => onChange({ mode: m })}
+                  disabled={modeLocked && state.mode !== m}
                   aria-pressed={state.mode === m}
                   data-testid={`button-mode-${m}`}
-                  className={cn('h-9 rounded-lg px-4 text-sm transition-colors', state.mode === m ? 'bg-primary font-semibold text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
+                  className={cn('h-9 rounded-lg px-4 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40', state.mode === m ? 'bg-primary font-semibold text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
                 >
                   {m === 'individual' ? 'فردي' : 'مجموعة'}
                 </button>
               ))}
             </div>
+            {modeLocked && !errors.mode && <p className="mt-2 text-xs text-muted-foreground">لا تتغير بعد وجود تسليمات</p>}
             {errors.mode && <p data-testid="error-mode" className="mt-2 text-xs text-status-red">{errors.mode}</p>}
           </div>
 
