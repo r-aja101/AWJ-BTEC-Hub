@@ -1,13 +1,21 @@
-import { useEffect } from 'react';
-import { Redirect } from 'wouter';
-import { Users } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, Redirect, useLocation } from 'wouter';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronLeft, Plus, Users, X } from 'lucide-react';
 import { AppHeader, PageShell } from '@/components/shared';
+import { FormField } from '@/components/shared/FormField';
+import { FormAlert, SubmitButton } from '@/components/auth/AuthLayout';
 import { useAuth } from '@/contexts/auth';
+import { supabase } from '@/lib/supabase';
 import { homePathFor, isActive } from '@/lib/auth';
+import type { ClassRow } from '@/lib/classes';
 
-/** Approved teacher home (/t). The class radar replaces this in later milestones. */
+type ClassWithCount = ClassRow & { class_members: { count: number }[] };
+
+/** Teacher home (/t): "صفوفي" + create a class. The class radar replaces the top later. */
 export default function TeacherHome() {
   const { profile, refreshProfile } = useAuth();
+  const [creating, setCreating] = useState(false);
 
   // Keep following coordinator changes (role switch / disable) without re-login.
   useEffect(() => {
@@ -15,22 +23,126 @@ export default function TeacherHome() {
     return () => window.clearInterval(id);
   }, [refreshProfile]);
 
+  const classes = useQuery({
+    queryKey: ['my-classes-teacher', profile?.id],
+    enabled: !!profile?.id,
+    queryFn: async () => {
+      const { data, error } = await supabase!
+        .from('classes')
+        .select('*, class_members(count)')
+        .eq('teacher_id', profile!.id)
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return data as ClassWithCount[];
+    },
+  });
+
   if (profile && !(isActive(profile) && profile.role === 'teacher')) return <Redirect to={homePathFor(profile)} replace />;
+
+  const list = classes.data ?? [];
+  const showForm = creating || (classes.isSuccess && list.length === 0);
 
   return (
     <PageShell>
       <AppHeader />
-      <section className="mt-12 animate-rise">
-        <h1 data-testid="text-welcome" className="font-display text-3xl font-bold">
-          أهلاً، {profile?.full_name.split(' ')[0]}
-        </h1>
+      <section className="mt-12 flex flex-wrap items-end justify-between gap-4 animate-rise">
+        <div>
+          <h1 data-testid="text-welcome" className="font-display text-3xl font-bold">
+            أهلاً، {profile?.full_name.split(' ')[0]}
+          </h1>
+          <p className="mt-1 text-muted-foreground">صفوفي</p>
+        </div>
+        {!showForm && (
+          <button
+            type="button"
+            onClick={() => setCreating(true)}
+            data-testid="button-new-class"
+            className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            <Plus className="h-4 w-4" />
+            صف جديد
+          </button>
+        )}
       </section>
-      <section className="mt-10 flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-16 text-center animate-rise" style={{ animationDelay: '80ms' }}>
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
-          <Users className="h-6 w-6" />
-        </span>
-        <p data-testid="text-empty-classes" className="mt-5 font-medium">صفوفك ستظهر هنا</p>
+
+      {showForm && <NewClassForm canCancel={list.length > 0} onCancel={() => setCreating(false)} />}
+
+      <section className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {classes.isLoading && [0, 1, 2].map((i) => <div key={i} className="h-32 animate-pulse rounded-2xl bg-card" />)}
+        {list.map((c) => (
+          <Link
+            key={c.id}
+            href={`/t/classes/${c.id}`}
+            data-testid={`card-class-${c.id}`}
+            className="group flex flex-col justify-between gap-6 rounded-2xl border border-card-border bg-card p-5 transition-colors hover:border-primary/50"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="truncate font-display text-lg font-semibold">{c.name}</div>
+                {c.unit_name && <div className="mt-0.5 truncate text-sm text-muted-foreground">{c.unit_name}</div>}
+              </div>
+              <ChevronLeft className="mt-1 h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:-translate-x-1" />
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <Users className="h-4 w-4" />
+                <span className="num">{c.class_members[0]?.count ?? 0}</span> طالب
+              </span>
+              <span dir="ltr" className="font-display tracking-[0.2em] text-muted-foreground">{c.code}</span>
+            </div>
+          </Link>
+        ))}
       </section>
     </PageShell>
+  );
+}
+
+function NewClassForm({ canCancel, onCancel }: { canCancel: boolean; onCancel: () => void }) {
+  const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const [unit, setUnit] = useState('');
+  const [errors, setErrors] = useState<{ name?: string; unit?: string }>({});
+
+  const create = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase!.rpc('create_class', { p_name: name.trim(), p_unit: unit.trim() || null });
+      if (error) throw error;
+      return data as ClassRow;
+    },
+    onSuccess: (row) => {
+      void queryClient.invalidateQueries({ queryKey: ['my-classes-teacher'] });
+      navigate(`/t/classes/${row.id}`);
+    },
+  });
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const er: typeof errors = {};
+    if (name.trim().length < 2 || name.trim().length > 80) er.name = 'اكتب اسم الصف';
+    if (unit.trim() && (unit.trim().length < 2 || unit.trim().length > 120)) er.unit = 'من 2 إلى 120 حرفاً';
+    setErrors(er);
+    if (!Object.keys(er).length) create.mutate();
+  }
+
+  return (
+    <section className="mt-8 rounded-2xl border border-primary/30 bg-card/60 p-5 sm:p-6 animate-rise">
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="font-display text-lg font-semibold">صف جديد</h2>
+        {canCancel && (
+          <button type="button" onClick={onCancel} data-testid="button-cancel-class" aria-label="إلغاء" className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground">
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+        <FormField label="اسم الصف" name="class-name" placeholder="مثال: الحادي عشر أ" value={name} onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} error={errors.name} data-testid="input-class-name" autoFocus />
+        <FormField label="اسم الوحدة (اختياري)" name="unit-name" placeholder="مثال: Unit 4" value={unit} onChange={(e) => { setUnit(e.target.value); setErrors((x) => ({ ...x, unit: undefined })); }} error={errors.unit} data-testid="input-unit-name" />
+        <FormAlert message={create.isError ? 'تعذّر إنشاء الصف، حاول مرة أخرى' : null} />
+        <SubmitButton loading={create.isPending} testId="button-create-class">
+          أنشئ الصف
+        </SubmitButton>
+      </form>
+    </section>
   );
 }

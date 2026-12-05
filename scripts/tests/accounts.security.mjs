@@ -1,49 +1,8 @@
-// Live security checks for accounts/approval (milestone 1). Creates throwaway users in Supabase and deletes them.
-// Run: pnpm --filter @workspace/scripts run test:security
-const URL_ = process.env.SUPABASE_URL, ANON = process.env.SUPABASE_ANON_KEY, SR = process.env.SUPABASE_SERVICE_ROLE_KEY;
+// Live security checks for accounts/approval/schools. Creates throwaway users in Supabase and deletes them.
+// Run all: pnpm --filter @workspace/scripts run rls-test
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
-const D = 'users.awj.app';
-const createdSchools = [];
-const tag = Date.now().toString(36);
-const created = [];
-let fails = 0, n = 0;
-const ok = (c, m) => { n++; console.log(c ? 'PASS' : 'FAIL', m); if (!c) fails++; };
-const PW = 'Test-pass-123';
-
-async function admin(path, method = 'GET', body) {
-  const r = await fetch(`${URL_}/auth/v1/admin/${path}`, { method, headers: { apikey: SR, Authorization: `Bearer ${SR}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
-  return { status: r.status, json: await r.json().catch(() => null) };
-}
-// Real public signup, exactly like the app does it.
-async function signup(email, meta) {
-  const r = await fetch(`${URL_}/auth/v1/signup`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: PW, data: meta }) });
-  const j = await r.json().catch(() => null);
-  const id = j?.user?.id ?? j?.id;
-  if (r.status === 200 && id) created.push(id);
-  return { status: r.status, token: j?.access_token, id, json: j };
-}
-async function rest(path, token, opts = {}) {
-  const r = await fetch(`${URL_}/rest/v1/${path}`, { ...opts, headers: { apikey: ANON, Authorization: `Bearer ${token ?? ANON}`, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
-  const t = await r.text();
-  let j; try { j = JSON.parse(t); } catch { j = t; }
-  return { status: r.status, json: j };
-}
-const rpc = (fn, args, token) => rest(`rpc/${fn}`, token, { method: 'POST', body: JSON.stringify(args) });
-const me = async (t) => (await rest('profiles?select=*', t)).json;
-async function signin(email, password = PW) {
-  const r = await fetch(`${URL_}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
-  const j = await r.json().catch(() => null);
-  return { status: r.status, token: j?.access_token };
-}
-const service = (path, opts = {}) => fetch(`${URL_}/rest/v1/${path}`, { ...opts, headers: { apikey: SR, Authorization: `Bearer ${SR}`, 'Content-Type': 'application/json', Prefer: 'return=representation', ...(opts.headers || {}) } }).then((r) => r.json());
-// Like Supabase dashboard "Add user": no signup metadata.
-async function dashboardUser(email, confirm = true) {
-  const r = await admin('users', 'POST', { email, password: PW, email_confirm: confirm });
-  if (r.json?.id) created.push(r.json.id);
-  return r;
-}
-const failed = (r) => r.status >= 400;
+import { URL_, ANON, D, tag, ok, failed, trackSchool, admin, signup, signin, dashboardUser, rest, rpc, me, service, finish } from './lib.mjs';
 
 try {
   // --- schools
@@ -51,7 +10,7 @@ try {
   const c2 = await signup(`boss2${tag}@awjtest.com`, { full_name: 'مدير ثاني', school_name: 'مدرسة الاختبار 2' });
   ok(c1.token && c2.token, 'two coordinators sign up and get a session immediately');
   const s1 = (await rest('schools?select=*', c1.token)).json[0], s2 = (await rest('schools?select=*', c2.token)).json[0];
-  createdSchools.push(s1.id, s2.id);
+  trackSchool(s1.id); trackSchool(s2.id);
   ok(/^[A-Z2-9]{6}$/.test(s1.code) && s1.id !== s2.id, `each coordinator sees only own school (${s1.code})`);
   ok((await me(c1.token))[0].role === 'coordinator' && (await me(c1.token))[0].approval === 'approved', 'coordinator approved immediately');
 
@@ -128,7 +87,7 @@ try {
   for (const nm of names) {
     const code = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
     const [row] = await service('schools', { method: 'POST', body: JSON.stringify({ name: `مدرسة الاختبار ${nm} ${tag}`, code }) });
-    createdSchools.push(row.id);
+    trackSchool(row.id);
     schools.push(row);
   }
   ok(schools.every((x) => x.is_demo === false), 'new schools are real (is_demo = false) by default');
@@ -203,8 +162,5 @@ try {
   const pw = await fetch(`${URL_}/auth/v1/user`, { method: 'PUT', headers: { apikey: ANON, Authorization: `Bearer ${stud[1].token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'New-pass-456' }) });
   ok(pw.status === 200 && (await signin(`tstud1${tag}@${D}`)).status === 400 && (await signin(`tstud1${tag}@${D}`, 'New-pass-456')).token, 'password change: old password stops working, new one works');
 } finally {
-  for (const id of created) await admin(`users/${id}`, 'DELETE');
-  if (createdSchools.length) await fetch(`${URL_}/rest/v1/schools?id=in.(${createdSchools.join(',')})`, { method: 'DELETE', headers: { apikey: SR, Authorization: `Bearer ${SR}` } });
-  console.log(`cleanup: deleted ${created.length} users and ${createdSchools.length} schools`);
-  console.log(fails ? `${fails}/${n} FAILED` : `ALL ${n} PASSED`);
+  await finish('accounts');
 }

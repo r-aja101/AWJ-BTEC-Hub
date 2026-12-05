@@ -7,8 +7,8 @@
     "hello": "tsx ./src/hello.ts",
     "migrate": "tsx ./src/migrate.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:security": "node tests/accounts.security.mjs",
-    "seed-schools": "tsx ./src/seed-schools.ts"
+    "seed-schools": "tsx ./src/seed-schools.ts",
+    "rls-test": "node tests/accounts.security.mjs && node tests/classes.security.mjs"
   },
   "devDependencies": {
     "@types/node": "catalog:",

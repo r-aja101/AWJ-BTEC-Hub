@@ -1,13 +1,23 @@
-import { useEffect } from 'react';
-import { Redirect } from 'wouter';
-import { KeyRound } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Redirect, useSearch } from 'wouter';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2 } from 'lucide-react';
 import { AppHeader, PageShell } from '@/components/shared';
+import { FormAlert, SubmitButton } from '@/components/auth/AuthLayout';
 import { useAuth } from '@/contexts/auth';
-import { homePathFor, isActive } from '@/lib/auth';
+import { supabase } from '@/lib/supabase';
+import { SCHOOL_CODE_PATTERN, homePathFor, isActive, normalizeSchoolCode } from '@/lib/auth';
+import { awjErrorCode, type JoinResult, type MyClass } from '@/lib/classes';
+import { cn } from '@/lib/utils';
 
-/** Approved student lands here. Joining a class by its code is built in milestone 2. */
+/** Student home for now (/s/join): join a class by its code + "صفوفي". */
 export default function StudentJoin() {
   const { profile, refreshProfile } = useAuth();
+  const queryClient = useQueryClient();
+  const initial = new URLSearchParams(useSearch()).get('code') ?? '';
+  const [code, setCode] = useState(normalizeSchoolCode(initial).slice(0, 6));
+  const [error, setError] = useState<string | null>(null);
+  const [joined, setJoined] = useState<JoinResult | null>(null);
 
   // Keep following coordinator changes (role switch / disable) without re-login.
   useEffect(() => {
@@ -15,23 +25,123 @@ export default function StudentJoin() {
     return () => window.clearInterval(id);
   }, [refreshProfile]);
 
+  const myClasses = useQuery({
+    queryKey: ['my-classes-student', profile?.id],
+    enabled: !!profile?.id,
+    refetchInterval: 30_000,
+    queryFn: async () => {
+      const { data, error: e } = await supabase!.rpc('my_classes');
+      if (e) throw e;
+      return (data ?? []) as MyClass[];
+    },
+  });
+
+  const join = useMutation({
+    mutationFn: async (c: string) => {
+      const { data, error: e } = await supabase!.rpc('join_class', { p_code: c });
+      if (e) throw e;
+      return data as JoinResult;
+    },
+    onSuccess: (r) => {
+      setJoined(r);
+      setCode('');
+      void queryClient.invalidateQueries({ queryKey: ['my-classes-student'] });
+    },
+    onError: (e: Error) => {
+      setError(awjErrorCode(e) === 'AWJ_CLASS_NOT_FOUND' ? 'لا يوجد صف بهذا الكود في مدرستك' : 'تعذّر الانضمام، حاول مرة أخرى');
+    },
+  });
+
   if (profile && !(isActive(profile) && profile.role === 'student')) return <Redirect to={homePathFor(profile)} replace />;
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const c = normalizeSchoolCode(code);
+    if (!SCHOOL_CODE_PATTERN.test(c)) return setError('الكود 6 أحرف وأرقام');
+    setError(null);
+    setJoined(null);
+    join.mutate(c);
+  }
+
+  const list = myClasses.data ?? [];
 
   return (
     <PageShell width="narrow">
       <AppHeader />
-      <section className="mt-14 animate-rise">
+      <section className="mt-12 animate-rise">
         <h1 data-testid="text-welcome" className="font-display text-3xl font-bold">
           أهلاً، {profile?.full_name.split(' ')[0]}
         </h1>
       </section>
-      <section className="mt-10 flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-14 text-center animate-rise" style={{ animationDelay: '80ms' }}>
-        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
-          <KeyRound className="h-6 w-6" />
-        </span>
-        <h2 data-testid="text-join-title" className="mt-5 font-display text-xl font-semibold">انضم لصفك</h2>
-        <p data-testid="text-join-soon" className="mt-2 text-sm text-muted-foreground">الانضمام بكود الصف يُفتح قريباً</p>
+
+      {joined && (
+        <section data-testid="card-join-success" className="mt-8 flex items-start gap-4 rounded-2xl border border-status-green-border bg-status-green-soft p-5 animate-rise">
+          <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-status-green" />
+          <div>
+            <h2 className="font-display text-lg font-semibold">
+              {joined.already_member ? 'أنت في هذا الصف مسبقاً' : 'تم! انضممت إلى الصف'}
+            </h2>
+            <p data-testid="text-joined-class" className="mt-1 font-medium">
+              {joined.class_name}
+              {joined.unit_name && <span className="text-muted-foreground"> · {joined.unit_name}</span>}
+            </p>
+            <p data-testid="text-joined-teacher" className="mt-0.5 text-sm text-muted-foreground">الأستاذ: {joined.teacher_name}</p>
+          </div>
+        </section>
+      )}
+
+      <section className="mt-8 rounded-2xl border border-card-border bg-card/60 p-5 sm:p-6 animate-rise" style={{ animationDelay: '60ms' }}>
+        <h2 data-testid="text-join-title" className="font-display text-lg font-semibold">انضم لصف</h2>
+        <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-3">
+          <label htmlFor="class-code" className="sr-only">كود الصف</label>
+          <input
+            id="class-code"
+            dir="ltr"
+            value={code}
+            maxLength={6}
+            autoCapitalize="characters"
+            autoComplete="off"
+            placeholder="كود الصف"
+            onChange={(e) => {
+              setCode(e.target.value.toUpperCase());
+              setError(null);
+            }}
+            data-testid="input-class-code"
+            className={cn(
+              'h-16 w-full rounded-xl border bg-card px-4 text-center font-display text-3xl uppercase tracking-[0.4em] outline-none placeholder:text-base placeholder:tracking-normal placeholder:text-muted-foreground/60 focus:border-primary focus:ring-2 focus:ring-primary/25',
+              error ? 'border-status-red' : 'border-input',
+            )}
+          />
+          <FormAlert message={error} />
+          <SubmitButton loading={join.isPending} testId="button-join-class">
+            انضم
+          </SubmitButton>
+        </form>
       </section>
+
+      {list.length > 0 && (
+        <section className="mt-10 animate-rise" style={{ animationDelay: '120ms' }}>
+          <h2 className="mb-3 font-display text-xl font-semibold">صفوفي</h2>
+          <ul className="grid gap-2">
+            {list.map((c) => (
+              <li key={c.class_id} data-testid={`row-my-class-${c.class_id}`} className="flex items-center justify-between gap-3 rounded-2xl border border-card-border bg-card p-4">
+                <div className="min-w-0">
+                  <div className="truncate font-medium">{c.class_name}</div>
+                  <div className="truncate text-sm text-muted-foreground">
+                    الأستاذ: {c.teacher_name}
+                    {c.unit_name && ` · ${c.unit_name}`}
+                  </div>
+                </div>
+                {c.group_name && (
+                  <span data-testid={`text-my-group-${c.class_id}`} className="shrink-0 rounded-full bg-primary/15 px-3 py-1 text-xs font-medium text-primary">
+                    {c.group_name}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </PageShell>
   );
 }

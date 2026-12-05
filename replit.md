@@ -34,15 +34,18 @@ Arabic (RTL) BTEC platform for teachers and students in Jordan: versioned submis
 - Username logins map to `<username>@users.awj.app` (must match `login_domain` in migration 003 and `LOGIN_EMAIL_DOMAIN` in `src/lib/auth.ts`).
 - `my_role()` is NULL unless approved and not disabled, so RLS built on it hides everything from pending/rejected/disabled users.
 - Profiles/schools are created only by the `handle_new_user` trigger on `auth.users` (from signUp metadata); clients never write them directly.
-- Routes: guest `/` `/login` `/signup?code=` `/signup/school`; `/home` (pending/rejected/disabled, polls every 15s), `/profile`, `/coordinator`, `/t` (teacher), `/s/join` (student).
+- Routes: guest `/` `/login?next=` `/signup?code=` `/signup/school`; `/home` (pending/rejected/disabled, polls every 15s), `/profile`, `/coordinator`, `/t` (teacher: classes + create), `/t/classes/:id` (code, share, groups), `/s/join?code=` (student: join + my classes). Signed-out visitors to a protected link are sent to `/login?next=` and returned after login.
+- Classes (migration 005/006): teacher creates via `create_class` (6-char code); approved students of the SAME school join via `join_class` (idempotent; one student may join several classes). `auto_group` deletes the class's groups and randomly re-spreads ALL students; late joiners stay without a group until moved with `move_student`. Coordinators do not see class data (yet). Students see only their own class/membership/group and no other profiles; teachers see profiles of their own students only.
 - Real schools (مؤتة، الجعفرية، المزار) are created by `pnpm --filter @workspace/scripts run seed-schools` (idempotent). Their coordinators are created by the owner in the Supabase dashboard (email `<username>@users.awj.app`, Auto Confirm ON) and linked with `supabase/admin/link_coordinators.sql`. Never create or store their passwords.
 - `schools.is_demo`: only the judges' demo school is true. Any demo reset must delete ONLY `is_demo = true` schools; real schools must never be touched.
 - `/profile` ("ملفي", opened from the header name): edit name, change password (current password verified by re-sign-in first), coordinator renames school (`update_school_name`).
-- Security tests: `pnpm --filter @workspace/scripts run test:security` (live Supabase; creates and deletes throwaway users).
+- Security tests ("rls-test"): `pnpm --filter @workspace/scripts run rls-test` runs `scripts/tests/*.security.mjs` against live Supabase (creates and deletes throwaway users/schools; shared helpers in `scripts/tests/lib.mjs`). Every DB change must add checks for its new tables/RPCs here.
 
 ## User preferences
 
-- All reports/messages to the user in Arabic.
+- All reports/messages to the user in Arabic, short: what was done, manual test steps (what to click, what they should see), decisions needing approval.
+- NO browser tests and NO screenshots — the user tests manually.
+- After any database change: run only `rls-test` (and add checks for the new tables).
 - Work milestone by milestone; after each one: self-test, short Arabic report (what was done, how to try it, decisions needed), then STOP and wait.
 - Do not break earlier milestones; propose plan changes before making them.
 - Milestone order: 0 → 1 → 2 → 3 → 4 → 5 (radar) → 12 (demo data + landing + demo buttons) → 6 → 7 → 9 → 8 → 10 → 11 → 13.
@@ -55,6 +58,7 @@ Arabic (RTL) BTEC platform for teachers and students in Jordan: versioned submis
 - Use the Supabase **Session pooler** connection string for `SUPABASE_DB_URL` (direct connection is IPv6-only).
 - Every new public table must enable RLS in its migration, otherwise it is exposed through the public API.
 - Supabase grants EXECUTE on new public functions to anon/authenticated by default: always `revoke ... from public, anon, authenticated` then grant explicitly.
+- SQL boolean helpers built on `my_role()` must `coalesce(..., false)`: NULL makes `if not helper()` pass silently in PL/pgSQL (RLS treats NULL as false, RPC guards do not).
 - Supabase Auth rejects reserved email domains (example.com, *.local); the username login domain must look like a real domain.
 
 ## Pointers

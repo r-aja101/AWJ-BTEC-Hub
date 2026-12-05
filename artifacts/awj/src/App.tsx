@@ -13,6 +13,7 @@ import WaitingHome from '@/pages/waiting-home';
 import CoordinatorHome from '@/pages/coordinator';
 import TeacherHome from '@/pages/teacher-home';
 import StudentJoin from '@/pages/student-join';
+import TeacherClass from '@/pages/teacher-class';
 import ProfilePage from '@/pages/profile';
 import {
   Route,
@@ -52,6 +53,9 @@ function Router() {
         </Route>
         <Route path="/t">
           <RequireUser roles={['teacher']}><TeacherHome /></RequireUser>
+        </Route>
+        <Route path="/t/classes/:id">
+          <RequireUser roles={['teacher']}><TeacherClass /></RequireUser>
         </Route>
         <Route path="/s/join">
           <RequireUser roles={['student']}><StudentJoin /></RequireUser>
