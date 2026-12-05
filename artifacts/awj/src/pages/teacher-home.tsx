@@ -1,10 +1,22 @@
+import { useEffect } from 'react';
+import { Redirect } from 'wouter';
 import { Users } from 'lucide-react';
 import { AppHeader, PageShell } from '@/components/shared';
 import { useAuth } from '@/contexts/auth';
+import { homePathFor, isActive } from '@/lib/auth';
 
-/** Approved teacher home. The class radar replaces this in later milestones. */
+/** Approved teacher home (/t). The class radar replaces this in later milestones. */
 export default function TeacherHome() {
-  const { profile } = useAuth();
+  const { profile, refreshProfile } = useAuth();
+
+  // Keep following coordinator changes (role switch / disable) without re-login.
+  useEffect(() => {
+    const id = window.setInterval(() => void refreshProfile(), 30_000);
+    return () => window.clearInterval(id);
+  }, [refreshProfile]);
+
+  if (profile && !(isActive(profile) && profile.role === 'teacher')) return <Redirect to={homePathFor(profile)} replace />;
+
   return (
     <PageShell>
       <AppHeader />

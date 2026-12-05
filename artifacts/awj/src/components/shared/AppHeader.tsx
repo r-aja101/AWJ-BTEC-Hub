@@ -19,8 +19,9 @@ export function AppHeader() {
               {profile.full_name}
             </div>
             <div data-testid="text-user-role" className="text-xs text-muted-foreground">
-              {ROLE_LABELS[profile.role]}
-              {school && ` · ${school.name}`}
+              {[profile.role && profile.approval === 'approved' ? ROLE_LABELS[profile.role] : null, school?.name]
+                .filter(Boolean)
+                .join(' · ')}
             </div>
           </div>
         )}

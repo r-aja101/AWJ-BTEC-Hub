@@ -29,10 +29,13 @@ Arabic (RTL) BTEC platform for teachers and students in Jordan: versioned submis
 
 ## Product
 
-- Roles: coordinator (creates school, approves teachers), teacher (classes, assignments, radar, grading), student (joins by school code + 6-char class code, submits).
-- Students sign in with username + password, mapped to `<username>@students.awj.app` (domain must match `student_domain` in migration 002 and `STUDENT_EMAIL_DOMAIN` in `src/lib/auth.ts`); teachers/coordinators use email.
+- Roles: coordinator ("المدير": creates school, approves users and assigns roles), teacher, student.
+- Unified signup (no role choice): name, username OR email, password, school code → signed in immediately as pending with NO role. The coordinator approves as student/teacher (single or batch), rejects, switches role, or disables — only via RPCs (`approve_users`, `reject_user`, `set_user_role`, `set_user_disabled`). Creating a school (`/signup/school`) makes an approved coordinator.
+- Username logins map to `<username>@users.awj.app` (must match `login_domain` in migration 003 and `LOGIN_EMAIL_DOMAIN` in `src/lib/auth.ts`).
+- `my_role()` is NULL unless approved and not disabled, so RLS built on it hides everything from pending/rejected/disabled users.
 - Profiles/schools are created only by the `handle_new_user` trigger on `auth.users` (from signUp metadata); clients never write them directly.
-- Routes: `/` `/login` `/signup?role=&code=` (guest), `/coordinator`, `/teacher`, `/pending`, `/student` (role-guarded).
+- Routes: guest `/` `/login` `/signup?code=` `/signup/school`; `/home` (pending/rejected/disabled, polls every 15s), `/coordinator`, `/t` (teacher), `/s/join` (student).
+- Security tests: `pnpm --filter @workspace/scripts run test:security` (live Supabase; creates and deletes throwaway users).
 
 ## User preferences
 
@@ -49,7 +52,7 @@ Arabic (RTL) BTEC platform for teachers and students in Jordan: versioned submis
 - Use the Supabase **Session pooler** connection string for `SUPABASE_DB_URL` (direct connection is IPv6-only).
 - Every new public table must enable RLS in its migration, otherwise it is exposed through the public API.
 - Supabase grants EXECUTE on new public functions to anon/authenticated by default: always `revoke ... from public, anon, authenticated` then grant explicitly.
-- Supabase Auth rejects reserved email domains (example.com, *.local); the student domain must look like a real domain.
+- Supabase Auth rejects reserved email domains (example.com, *.local); the username login domain must look like a real domain.
 
 ## Pointers
 

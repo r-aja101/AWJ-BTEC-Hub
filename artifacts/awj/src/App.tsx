@@ -4,15 +4,15 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AuthProvider } from '@/contexts/auth';
-import { GuestOnly, RequireRole } from '@/components/auth/RouteGuards';
+import { GuestOnly, RequireUser } from '@/components/auth/RouteGuards';
 import NotFound from '@/pages/not-found';
 import Landing from '@/pages/landing';
 import Login from '@/pages/login';
 import Signup from '@/pages/signup';
-import Pending from '@/pages/pending';
+import WaitingHome from '@/pages/waiting-home';
 import CoordinatorHome from '@/pages/coordinator';
 import TeacherHome from '@/pages/teacher-home';
-import StudentHome from '@/pages/student-home';
+import StudentJoin from '@/pages/student-join';
 import {
   Route,
   Switch,
@@ -37,17 +37,20 @@ function Router() {
         <Route path="/signup">
           <GuestOnly><Signup /></GuestOnly>
         </Route>
-        <Route path="/pending">
-          <RequireRole roles={['teacher']} requireApproved={false}><Pending /></RequireRole>
+        <Route path="/signup/school">
+          <GuestOnly><Signup mode="school" /></GuestOnly>
+        </Route>
+        <Route path="/home">
+          <RequireUser><WaitingHome /></RequireUser>
         </Route>
         <Route path="/coordinator">
-          <RequireRole roles={['coordinator']}><CoordinatorHome /></RequireRole>
+          <RequireUser roles={['coordinator']}><CoordinatorHome /></RequireUser>
         </Route>
-        <Route path="/teacher">
-          <RequireRole roles={['teacher']}><TeacherHome /></RequireRole>
+        <Route path="/t">
+          <RequireUser roles={['teacher']}><TeacherHome /></RequireUser>
         </Route>
-        <Route path="/student">
-          <RequireRole roles={['student']}><StudentHome /></RequireRole>
+        <Route path="/s/join">
+          <RequireUser roles={['student']}><StudentJoin /></RequireUser>
         </Route>
         <Route component={NotFound} />
       </Switch>

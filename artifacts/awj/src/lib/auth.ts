@@ -6,11 +6,13 @@ export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 export interface Profile {
   id: string;
   school_id: string;
-  role: UserRole;
+  /** Null until the coordinator approves the user. */
+  role: UserRole | null;
   full_name: string;
   username: string | null;
   email: string;
   approval: ApprovalStatus;
+  disabled: boolean;
   decided_at: string | null;
   created_at: string;
 }
@@ -21,9 +23,9 @@ export interface School {
   code: string;
 }
 
-/** Students sign in with a username; Supabase Auth needs an email, so we map it.
- *  Must match `student_domain` in migration 002. */
-export const STUDENT_EMAIL_DOMAIN = 'students.awj.app';
+/** Users may sign in with a username; Supabase Auth needs an email, so we map it.
+ *  Must match `login_domain` in migration 003. */
+export const LOGIN_EMAIL_DOMAIN = 'users.awj.app';
 
 export const USERNAME_PATTERN = /^[a-z0-9._]{3,30}$/;
 export const SCHOOL_CODE_PATTERN = /^[A-Z2-9]{6}$/;
@@ -31,23 +33,32 @@ export const MIN_PASSWORD = 6;
 
 export const normalizeUsername = (v: string) => v.trim().toLowerCase();
 export const normalizeSchoolCode = (v: string) => v.trim().toUpperCase();
-export const usernameToEmail = (username: string) => `${normalizeUsername(username)}@${STUDENT_EMAIL_DOMAIN}`;
+export const usernameToEmail = (username: string) => `${normalizeUsername(username)}@${LOGIN_EMAIL_DOMAIN}`;
 
-/** A login identifier containing "@" is an email; anything else is a student username. */
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** A login identifier containing "@" is an email; anything else is a username. */
 export const loginIdToEmail = (id: string) => (id.includes('@') ? id.trim().toLowerCase() : usernameToEmail(id));
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  coordinator: 'منسّق',
+  coordinator: 'المدير',
   teacher: 'أستاذ',
   student: 'طالب',
 };
 
-/** Where each user lands after signing in. */
+/** Approved and not disabled: the only state in which a user gets any powers. */
+export const isActive = (p: Profile | null | undefined) => !!p && p.approval === 'approved' && !p.disabled && !!p.role;
+
+/** What a username-login user typed, or their real email. */
+export const displayLoginId = (p: Pick<Profile, 'username' | 'email'>) => p.username ?? p.email;
+
+/** Where each user lands after signing in (and whenever their status changes). */
 export function homePathFor(profile: Profile | null | undefined): string {
   if (!profile) return '/login';
+  if (!isActive(profile)) return '/home';
   if (profile.role === 'coordinator') return '/coordinator';
-  if (profile.role === 'teacher') return profile.approval === 'approved' ? '/teacher' : '/pending';
-  return '/student';
+  if (profile.role === 'teacher') return '/t';
+  return '/s/join';
 }
 
 /** Arabic message for Supabase Auth errors. */

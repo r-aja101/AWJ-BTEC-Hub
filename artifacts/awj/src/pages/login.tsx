@@ -15,7 +15,7 @@ export default function Login() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
-    if (!loginId.trim()) next.loginId = 'اكتب الإيميل أو اسم المستخدم';
+    if (!loginId.trim()) next.loginId = 'اكتب اسم المستخدم أو الإيميل';
     if (!password) next.password = 'اكتب كلمة السر';
     setErrors(next);
     setFormError(null);
@@ -42,7 +42,7 @@ export default function Login() {
     >
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         <FormField
-          label="الإيميل أو اسم المستخدم"
+          label="اسم المستخدم أو الإيميل"
           name="loginId"
           ltr
           autoComplete="username"
@@ -50,7 +50,6 @@ export default function Login() {
           value={loginId}
           onChange={(e) => setLoginId(e.target.value)}
           error={errors.loginId}
-          hint="الطالب يكتب اسم المستخدم"
           data-testid="input-login-id"
         />
         <FormField

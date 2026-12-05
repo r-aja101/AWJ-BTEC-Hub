@@ -1,54 +1,87 @@
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Link2, X } from 'lucide-react';
-import { AppHeader, PageShell, StatusBadge } from '@/components/shared';
+import { Copy, Link2, Search } from 'lucide-react';
+import { SiWhatsapp } from 'react-icons/si';
+import { AppHeader, PageShell } from '@/components/shared';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
-import type { Profile } from '@/lib/auth';
+import { ROLE_LABELS, displayLoginId, type Profile, type UserRole } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 
-type Member = Pick<Profile, 'id' | 'role' | 'full_name' | 'email' | 'approval' | 'created_at'>;
+type Member = Pick<Profile, 'id' | 'role' | 'full_name' | 'username' | 'email' | 'approval' | 'disabled' | 'created_at'>;
+type Action =
+  | { kind: 'approve'; ids: string[]; role: 'student' | 'teacher' }
+  | { kind: 'reject'; id: string }
+  | { kind: 'role'; id: string; role: 'student' | 'teacher' }
+  | { kind: 'disable'; id: string; disabled: boolean };
 
-function useSchoolMembers(schoolId: string | undefined) {
-  return useQuery({
-    queryKey: ['school-members', schoolId],
-    enabled: !!schoolId,
-    refetchInterval: 20_000,
-    queryFn: async () => {
-      const { data, error } = await supabase!
-        .from('profiles')
-        .select('id,role,full_name,email,approval,created_at')
-        .eq('school_id', schoolId!)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return data as Member[];
-    },
-  });
+const DONE_TEXT: Record<Action['kind'], string> = { approve: 'تم الاعتماد', reject: 'تم الرفض', role: 'تم تغيير الدور', disable: 'تم الحفظ' };
+
+async function runAction(a: Action) {
+  const call =
+    a.kind === 'approve'
+      ? supabase!.rpc('approve_users', { p_ids: a.ids, p_role: a.role })
+      : a.kind === 'reject'
+        ? supabase!.rpc('reject_user', { p_id: a.id })
+        : a.kind === 'role'
+          ? supabase!.rpc('set_user_role', { p_id: a.id, p_role: a.role })
+          : supabase!.rpc('set_user_disabled', { p_id: a.id, p_disabled: a.disabled });
+  const { error } = await call;
+  if (error) throw error;
 }
 
 export default function CoordinatorHome() {
   const { profile, school } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const members = useSchoolMembers(school?.id);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState('');
 
-  const decide = useMutation({
-    mutationFn: async ({ id, approve }: { id: string; approve: boolean }) => {
-      const { error } = await supabase!.rpc('decide_teacher', { p_teacher: id, p_approve: approve });
+  const members = useQuery({
+    queryKey: ['school-members', school?.id],
+    enabled: !!school?.id,
+    refetchInterval: 15_000,
+    queryFn: async () => {
+      const { data, error } = await supabase!
+        .from('profiles')
+        .select('id,role,full_name,username,email,approval,disabled,created_at')
+        .eq('school_id', school!.id)
+        .order('created_at', { ascending: false });
       if (error) throw error;
+      return data as Member[];
     },
-    onSuccess: (_d, v) => {
-      toast({ title: v.approve ? 'تمت الموافقة' : 'تم الرفض' });
+  });
+
+  const act = useMutation({
+    mutationFn: runAction,
+    onSuccess: (_d, a) => {
+      toast({ title: a.kind === 'approve' && a.ids.length > 1 ? `تم اعتماد ${a.ids.length}` : DONE_TEXT[a.kind] });
+      if (a.kind === 'approve' || a.kind === 'reject') {
+        setSelected((s) => {
+          const next = new Set(s);
+          (a.kind === 'approve' ? a.ids : [a.id]).forEach((id) => next.delete(id));
+          return next;
+        });
+      }
       void queryClient.invalidateQueries({ queryKey: ['school-members', school?.id] });
     },
     onError: () => toast({ title: 'تعذّر الحفظ، حاول مرة أخرى', variant: 'destructive' }),
   });
 
-  const teachers = (members.data ?? []).filter((m) => m.role === 'teacher');
-  const pending = teachers.filter((t) => t.approval === 'pending');
-  const approved = teachers.filter((t) => t.approval === 'approved');
-  const rejected = teachers.filter((t) => t.approval === 'rejected');
-  const studentCount = (members.data ?? []).filter((m) => m.role === 'student').length;
+  const all = members.data ?? [];
+  const pending = all.filter((m) => m.approval === 'pending' && m.role !== 'coordinator');
+  const others = all.filter((m) => !(m.approval === 'pending' && m.role !== 'coordinator'));
+  const q = query.trim().toLowerCase();
+  const filtered = useMemo(
+    () => (q ? others.filter((m) => m.full_name.toLowerCase().includes(q) || displayLoginId(m).toLowerCase().includes(q)) : others),
+    [others, q],
+  );
+  const selectedPending = pending.filter((m) => selected.has(m.id)).map((m) => m.id);
+  const allSelected = pending.length > 0 && selectedPending.length === pending.length;
+
+  const signupLink = `${window.location.origin}${import.meta.env.BASE_URL}signup?code=${school?.code ?? ''}`;
+  const whatsappText = `سجّل في منصة أوج لمدرسة ${school?.name ?? ''}:\n${signupLink}\nكود المدرسة: ${school?.code ?? ''}`;
 
   async function copy(text: string, label: string) {
     try {
@@ -58,58 +91,40 @@ export default function CoordinatorHome() {
       toast({ title: 'تعذّر النسخ', variant: 'destructive' });
     }
   }
-  const signupLink = (role: 'teacher' | 'student') =>
-    `${window.location.origin}${import.meta.env.BASE_URL}signup?role=${role}&code=${school?.code ?? ''}`;
+
+  function toggle(id: string) {
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   return (
     <PageShell>
       <AppHeader />
 
-      <section className="mt-12 animate-rise">
-        <h1 className="font-display text-3xl font-bold">أهلاً، {profile?.full_name.split(' ')[0]}</h1>
-      </section>
-
-      {/* School code card */}
-      <section className="mt-8 rounded-2xl border border-primary/30 bg-gradient-to-bl from-primary/15 via-card to-card p-6 sm:p-8 animate-rise" style={{ animationDelay: '60ms' }}>
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="text-sm text-muted-foreground">كود {school?.name}</div>
-            <div dir="ltr" data-testid="text-school-code" className="mt-2 text-start font-display text-5xl font-bold tracking-[0.25em] text-foreground sm:text-6xl">
-              {school?.code}
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <ActionChip onClick={() => copy(school?.code ?? '', 'الكود')} icon={Copy} testId="button-copy-code">
-              نسخ الكود
-            </ActionChip>
-            <ActionChip onClick={() => copy(signupLink('teacher'), 'رابط الأساتذة')} icon={Link2} testId="button-copy-teacher-link">
-              رابط للأساتذة
-            </ActionChip>
-            <ActionChip onClick={() => copy(signupLink('student'), 'رابط الطلاب')} icon={Link2} testId="button-copy-student-link">
-              رابط للطلاب
-            </ActionChip>
-          </div>
-        </div>
-        <div className="mt-6 flex gap-6 text-sm text-muted-foreground">
-          <span>
-            <span data-testid="text-teacher-count" className="num font-semibold text-foreground">{approved.length}</span> أستاذ
-          </span>
-          <span>
-            <span data-testid="text-student-count" className="num font-semibold text-foreground">{studentCount}</span> طالب
-          </span>
-        </div>
-      </section>
-
-      {/* Pending requests */}
-      <section className="mt-12 animate-rise" style={{ animationDelay: '120ms' }}>
-        <div className="mb-4 flex items-center gap-3">
-          <h2 className="font-display text-xl font-semibold">طلبات الأساتذة</h2>
-          {pending.length > 0 && (
-            <span data-testid="text-pending-count" className="num rounded-full bg-status-yellow-soft px-2.5 py-0.5 text-sm font-semibold text-status-yellow">
+      {/* Pending — top of the page */}
+      <section className="mt-10 animate-rise">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h1 className="font-display text-2xl font-bold">بانتظار الموافقة</h1>
+            <span
+              data-testid="text-pending-count"
+              className={cn('num rounded-full px-2.5 py-0.5 text-sm font-semibold', pending.length ? 'bg-status-yellow-soft text-status-yellow' : 'bg-muted text-muted-foreground')}
+            >
               {pending.length}
             </span>
+          </div>
+          {pending.length > 1 && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <Checkbox checked={allSelected} onChange={() => setSelected(allSelected ? new Set() : new Set(pending.map((m) => m.id)))} testId="checkbox-select-all" />
+              تحديد الكل
+            </label>
           )}
         </div>
+
         {members.isLoading ? (
           <SkeletonRows />
         ) : pending.length === 0 ? (
@@ -117,88 +132,224 @@ export default function CoordinatorHome() {
             لا طلبات جديدة
           </div>
         ) : (
-          <ul className="grid gap-3">
-            {pending.map((t) => (
-              <li key={t.id} data-testid={`row-pending-${t.id}`} className="flex flex-col gap-4 rounded-2xl border border-status-yellow-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
-                <PersonLine member={t} />
+          <ul className="grid gap-2">
+            {pending.map((m) => (
+              <li
+                key={m.id}
+                data-testid={`row-pending-${m.id}`}
+                className={cn(
+                  'flex flex-col gap-3 rounded-2xl border bg-card p-4 transition-colors sm:flex-row sm:items-center sm:justify-between',
+                  selected.has(m.id) ? 'border-primary/60' : 'border-card-border',
+                )}
+              >
+                <label className="flex min-w-0 cursor-pointer items-center gap-3">
+                  <Checkbox checked={selected.has(m.id)} onChange={() => toggle(m.id)} testId={`checkbox-${m.id}`} />
+                  <PersonLine member={m} />
+                </label>
                 <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={decide.isPending}
-                    onClick={() => decide.mutate({ id: t.id, approve: true })}
-                    data-testid={`button-approve-${t.id}`}
-                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-status-green px-5 text-sm font-semibold text-background transition-opacity hover:opacity-90 disabled:opacity-50 sm:flex-none"
-                  >
-                    <Check className="h-4 w-4" />
-                    موافقة
-                  </button>
-                  <button
-                    type="button"
-                    disabled={decide.isPending}
-                    onClick={() => decide.mutate({ id: t.id, approve: false })}
-                    data-testid={`button-reject-${t.id}`}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-status-red-border px-4 text-sm text-status-red transition-colors hover:bg-status-red-soft disabled:opacity-50"
-                  >
-                    <X className="h-4 w-4" />
+                  <ActionButton tone="green" disabled={act.isPending} onClick={() => act.mutate({ kind: 'approve', ids: [m.id], role: 'student' })} testId={`button-approve-student-${m.id}`}>
+                    طالب
+                  </ActionButton>
+                  <ActionButton tone="primary" disabled={act.isPending} onClick={() => act.mutate({ kind: 'approve', ids: [m.id], role: 'teacher' })} testId={`button-approve-teacher-${m.id}`}>
+                    أستاذ
+                  </ActionButton>
+                  <ActionButton tone="red" disabled={act.isPending} onClick={() => act.mutate({ kind: 'reject', id: m.id })} testId={`button-reject-${m.id}`}>
                     رفض
-                  </button>
+                  </ActionButton>
                 </div>
               </li>
             ))}
           </ul>
         )}
+
+        {selectedPending.length > 0 && (
+          <div className="sticky bottom-4 z-10 mt-4">
+            <button
+              type="button"
+              disabled={act.isPending}
+              onClick={() => act.mutate({ kind: 'approve', ids: selectedPending, role: 'student' })}
+              data-testid="button-approve-selected-students"
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-status-green font-semibold text-background shadow-xl transition-opacity hover:opacity-90 disabled:opacity-60"
+            >
+              اعتماد المحددين كطلاب <span className="num">({selectedPending.length})</span>
+            </button>
+          </div>
+        )}
       </section>
 
-      {/* Teachers */}
-      {(approved.length > 0 || rejected.length > 0) && (
-        <section className="mt-12 animate-rise" style={{ animationDelay: '180ms' }}>
-          <h2 className="mb-4 font-display text-xl font-semibold">الأساتذة</h2>
-          <ul className="divide-y divide-border rounded-2xl border border-card-border bg-card">
-            {[...approved, ...rejected].map((t) => (
-              <li key={t.id} data-testid={`row-teacher-${t.id}`} className="flex items-center justify-between gap-4 p-4 sm:px-5">
-                <PersonLine member={t} />
-                {t.approval === 'approved' ? (
-                  <StatusBadge tone="green" label="مقبول" />
-                ) : (
-                  <button
-                    type="button"
-                    disabled={decide.isPending}
-                    onClick={() => decide.mutate({ id: t.id, approve: true })}
-                    data-testid={`button-reapprove-${t.id}`}
-                    className="rounded-full border border-status-red-border px-3 py-1 text-xs text-status-red transition-colors hover:border-status-green-border hover:text-status-green"
-                  >
-                    مرفوض · اقبله
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {/* School code + signup link */}
+      <section className="mt-12 rounded-2xl border border-primary/30 bg-gradient-to-bl from-primary/15 via-card to-card p-6 sm:p-8 animate-rise" style={{ animationDelay: '60ms' }}>
+        <div className="text-sm text-muted-foreground">كود {school?.name}</div>
+        <div className="mt-2 flex flex-wrap items-center gap-4">
+          <div dir="ltr" data-testid="text-school-code" className="font-display text-5xl font-bold tracking-[0.25em] sm:text-6xl">
+            {school?.code}
+          </div>
+          <button type="button" onClick={() => copy(school?.code ?? '', 'الكود')} data-testid="button-copy-code" aria-label="نسخ الكود" className="flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-background/40 transition-colors hover:border-primary/60">
+            <Copy className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <button type="button" onClick={() => copy(signupLink, 'رابط التسجيل')} data-testid="button-copy-link" className="inline-flex h-11 items-center gap-2 rounded-xl border border-border bg-background/40 px-4 text-sm transition-colors hover:border-primary/60">
+            <Link2 className="h-4 w-4" />
+            نسخ رابط التسجيل
+          </button>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(whatsappText)}`}
+            target="_blank"
+            rel="noreferrer"
+            data-testid="link-share-whatsapp"
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#25D366] px-4 text-sm font-medium text-[#062e16] transition-opacity hover:opacity-90"
+          >
+            <SiWhatsapp className="h-4 w-4" />
+            مشاركة على واتساب
+          </a>
+        </div>
+      </section>
+
+      {/* All users */}
+      <section className="mt-12 animate-rise" style={{ animationDelay: '120ms' }}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-semibold">
+            المستخدمون <span className="num text-base text-muted-foreground">({others.length})</span>
+          </h2>
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="بحث"
+              aria-label="بحث في المستخدمين"
+              data-testid="input-search-users"
+              className="h-11 w-full rounded-xl border border-input bg-card pr-9 pl-3 text-sm outline-none focus:border-primary"
+            />
+          </div>
+        </div>
+        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-card-border bg-card">
+          {filtered.map((m) => (
+            <li key={m.id} data-testid={`row-user-${m.id}`} className={cn('flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5', (m.disabled || m.approval === 'rejected') && 'opacity-70')}>
+              <div className="flex min-w-0 items-center gap-3">
+                <StatusChip member={m} isMe={m.id === profile?.id} />
+                <PersonLine member={m} />
+              </div>
+              <UserActions member={m} isMe={m.id === profile?.id} busy={act.isPending} onAct={(a) => act.mutate(a)} />
+            </li>
+          ))}
+          {filtered.length === 0 && (
+            <li data-testid="text-no-users" className="p-6 text-center text-sm text-muted-foreground">
+              لا نتائج
+            </li>
+          )}
+        </ul>
+      </section>
     </PageShell>
   );
+}
+
+function UserActions({ member: m, isMe, busy, onAct }: { member: Member; isMe: boolean; busy: boolean; onAct: (a: Action) => void }) {
+  if (m.role === 'coordinator' || isMe) return null;
+  if (m.approval === 'rejected') {
+    return (
+      <div className="flex gap-2">
+        <ActionButton tone="green" size="sm" disabled={busy} onClick={() => onAct({ kind: 'approve', ids: [m.id], role: 'student' })} testId={`button-approve-student-${m.id}`}>
+          طالب
+        </ActionButton>
+        <ActionButton tone="primary" size="sm" disabled={busy} onClick={() => onAct({ kind: 'approve', ids: [m.id], role: 'teacher' })} testId={`button-approve-teacher-${m.id}`}>
+          أستاذ
+        </ActionButton>
+      </div>
+    );
+  }
+  const other: 'student' | 'teacher' = m.role === 'teacher' ? 'student' : 'teacher';
+  return (
+    <div className="flex gap-2">
+      {!m.disabled && (
+        <ActionButton tone="outline" size="sm" disabled={busy} onClick={() => onAct({ kind: 'role', id: m.id, role: other })} testId={`button-switch-role-${m.id}`}>
+          اجعله {ROLE_LABELS[other]}اً
+        </ActionButton>
+      )}
+      <ActionButton
+        tone={m.disabled ? 'green' : 'red'}
+        size="sm"
+        disabled={busy}
+        onClick={() => onAct({ kind: 'disable', id: m.id, disabled: !m.disabled })}
+        testId={`button-${m.disabled ? 'enable' : 'disable'}-${m.id}`}
+      >
+        {m.disabled ? 'تفعيل الحساب' : 'تعطيل الحساب'}
+      </ActionButton>
+    </div>
+  );
+}
+
+function StatusChip({ member: m, isMe }: { member: Member; isMe: boolean }) {
+  const view = m.disabled
+    ? { text: 'معطّل', cls: 'bg-status-red-soft text-status-red' }
+    : m.approval === 'rejected'
+      ? { text: 'مرفوض', cls: 'bg-status-red-soft text-status-red' }
+      : m.role === 'coordinator'
+        ? { text: isMe ? 'أنت' : ROLE_LABELS.coordinator, cls: 'bg-accent text-accent-foreground' }
+        : m.role === 'teacher'
+          ? { text: ROLE_LABELS.teacher, cls: 'bg-primary/15 text-primary' }
+          : { text: ROLE_LABELS[(m.role ?? 'student') as UserRole], cls: 'bg-status-green-soft text-status-green' };
+  return <span data-testid={`chip-status-${m.id}`} className={cn('w-14 shrink-0 rounded-full py-1 text-center text-xs font-medium', view.cls)}>{view.text}</span>;
 }
 
 function PersonLine({ member }: { member: Member }) {
   return (
     <div className="min-w-0">
       <div className="truncate font-medium">{member.full_name}</div>
-      <div dir="ltr" className="truncate text-start text-sm text-muted-foreground">
-        {member.email}
+      <div dir="ltr" className="truncate text-end text-sm text-muted-foreground">
+        {displayLoginId(member)}
       </div>
     </div>
   );
 }
 
-function ActionChip({ onClick, icon: Icon, children, testId }: { onClick: () => void; icon: typeof Copy; children: React.ReactNode; testId: string }) {
+function Checkbox({ checked, onChange, testId }: { checked: boolean; onChange: () => void; testId: string }) {
+  return (
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      data-testid={testId}
+      className="h-5 w-5 shrink-0 cursor-pointer rounded-md accent-[hsl(var(--primary))]"
+    />
+  );
+}
+
+const TONES = {
+  green: 'bg-status-green text-background hover:opacity-90',
+  primary: 'bg-primary text-primary-foreground hover:opacity-90',
+  red: 'border border-status-red-border text-status-red hover:bg-status-red-soft',
+  outline: 'border border-border hover:border-primary/60',
+};
+
+function ActionButton({
+  tone,
+  size = 'md',
+  disabled,
+  onClick,
+  testId,
+  children,
+}: {
+  tone: keyof typeof TONES;
+  size?: 'sm' | 'md';
+  disabled?: boolean;
+  onClick: () => void;
+  testId: string;
+  children: React.ReactNode;
+}) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={onClick}
       data-testid={testId}
-      className={cn('inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-background/40 px-4 text-sm transition-colors hover:border-primary/60')}
+      className={cn(
+        'inline-flex flex-1 items-center justify-center rounded-xl font-semibold transition-all disabled:opacity-50 sm:flex-none',
+        size === 'md' ? 'h-11 px-5 text-sm' : 'h-9 px-3 text-xs',
+        TONES[tone],
+      )}
     >
-      <Icon className="h-4 w-4" />
       {children}
     </button>
   );
@@ -206,9 +357,9 @@ function ActionChip({ onClick, icon: Icon, children, testId }: { onClick: () => 
 
 function SkeletonRows() {
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-2">
       {[0, 1].map((i) => (
-        <div key={i} className="h-20 animate-pulse rounded-2xl bg-card" />
+        <div key={i} className="h-[72px] animate-pulse rounded-2xl bg-card" />
       ))}
     </div>
   );
