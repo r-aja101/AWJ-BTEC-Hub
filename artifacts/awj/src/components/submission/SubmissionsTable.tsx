@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ClipboardCheck, MessageSquarePlus, Users } from 'lucide-react';
@@ -13,7 +13,8 @@ import { SubmittedFiles } from './SubmittedFiles';
 import { CheckWarning } from './CheckWarning';
 import { GradeLetter } from '@/components/grading/GradeLetter';
 import { useToast } from '@/hooks/use-toast';
-import { RESULT_LABEL, RESULT_TONE, addNoteToMany, fetchOverview, gradingErrorMessage, type OverviewItem } from '@/lib/grading';
+import { RESULT_LABEL, RESULT_TONE, addNoteToMany, fetchOverview, gradingErrorFrom, gradingErrorMessage, type OverviewItem } from '@/lib/grading';
+import { cleanUserText } from '@/lib/text';
 
 interface Owner {
   key: string;
@@ -262,8 +263,10 @@ function GradingCell({ g }: { g: OverviewItem | undefined }) {
 function BulkNoteDialog({ open, onOpenChange, ids, onDone, assignmentId }: { open: boolean; onOpenChange: (o: boolean) => void; ids: string[]; onDone: () => void; assignmentId: string }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const cleanedNote = cleanUserText(note).trim();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg" dir="rtl">
@@ -282,19 +285,22 @@ function BulkNoteDialog({ open, onOpenChange, ids, onDone, assignmentId }: { ope
         <ImperativeWarning text={note} />
         <button
           type="button"
-          disabled={busy || !note.trim()}
+          disabled={busy || !cleanedNote}
           onClick={async () => {
+            if (inFlight.current || !cleanedNote) return;
+            inFlight.current = true;
             setBusy(true);
             try {
-              const n = await addNoteToMany(ids, note.trim());
-              toast({ title: `أُضيفت الملاحظة لـ ${n}` });
+              const n = await addNoteToMany(ids, cleanedNote);
+              toast({ title: `حُفظت الملاحظة لـ ${n} تسليماً؛ تُعالج التنبيهات في الخلفية.` });
               setNote('');
               onDone();
               void queryClient.invalidateQueries({ queryKey: ['grading-overview', assignmentId] });
               void queryClient.invalidateQueries({ queryKey: ['grading'] });
             } catch (e) {
-              toast({ title: gradingErrorMessage((e as Error).message ?? ''), variant: 'destructive' });
+              toast({ title: gradingErrorFrom(e), variant: 'destructive' });
             } finally {
+              inFlight.current = false;
               setBusy(false);
             }
           }}

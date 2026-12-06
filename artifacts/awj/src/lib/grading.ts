@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { inferVerb, type CriterionLevel, type CriterionVerb, type TaskRow } from '@/lib/assignments';
 import type { StatusTone } from '@/components/shared';
+import { cleanUserText } from '@/lib/text';
 
 export type Verdict = 'met' | 'partial' | 'not_met';
 export type Grade = 'U' | 'P' | 'M' | 'D';
@@ -100,7 +101,14 @@ export interface MyResult {
 
 async function call<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase!.rpc(fn, args);
-  if (error) throw error;
+  if (error) {
+    console.error(`[AWJ] ${fn} failed`, {
+      code: error.code ?? null,
+      message: error.message ?? null,
+      details: error.details ?? null,
+    });
+    throw error;
+  }
   return data as T;
 }
 
@@ -110,20 +118,45 @@ export const fetchBank = () => call<BankComment[]>('my_comment_bank');
 export const fetchMyResults = (assignmentId?: string) =>
   call<MyResult[]>('my_results', assignmentId ? { p_assignment: assignmentId } : {});
 
+function scheduleFeedbackEffects(submissions: string[]) {
+  void call<number>('process_feedback_effects', { p_submissions: submissions })
+    .catch(() => null)
+    .then(() => call<number>('process_feedback_samples', { p_submissions: submissions }).catch(() => null));
+}
+
 export const setMark = (submission: string, criterion: string, verdict: Verdict | null, note: string | null, student: string | null = null) =>
-  call<void>('set_mark', { p_submission: submission, p_criterion: criterion, p_verdict: verdict, p_note: note, p_student: student });
+  call<void>('set_mark', { p_submission: submission, p_criterion: criterion, p_verdict: verdict, p_note: note === null ? null : cleanUserText(note).trim() || null, p_student: student });
 export const setReviewComments = (submission: string, comments: string[]) =>
-  call<void>('set_review_comments', { p_submission: submission, p_comments: comments });
+  call<void>('set_review_comments', { p_submission: submission, p_comments: comments.map((text) => cleanUserText(text).trim()).filter(Boolean) });
 export const deleteBankComment = (id: string) => call<void>('delete_bank_comment', { p_id: id });
 export const sendFeedback = (submission: string, body: string, extra: Record<string, string>) =>
-  call<{ student_id: string; grade: Grade; result: FeedbackResult }[]>('send_feedback', { p_submission: submission, p_body: body, p_extra: extra, p_declared: true });
+  call<{ student_id: string; grade: Grade; result: FeedbackResult }[]>('send_feedback', {
+    p_submission: submission,
+    p_body: cleanUserText(body).trim(),
+    p_extra: Object.fromEntries(Object.entries(extra).map(([id, text]) => [id, cleanUserText(text).trim()])),
+    p_declared: true,
+  }).then((result) => {
+    scheduleFeedbackEffects([submission]);
+    return result;
+  });
 export const requestResubmission = (submission: string) => call<{ id: string; status: 'pending'; due_at: string }>('request_resubmission', { p_submission: submission });
-export const addNoteToMany = (submissions: string[], note: string) => call<number>('add_note_to_many', { p_submissions: submissions, p_note: note });
+export const addNoteToMany = (submissions: string[], note: string) =>
+  call<number>('add_note_to_many', { p_submissions: submissions, p_note: cleanUserText(note).trim() }).then((count) => {
+    scheduleFeedbackEffects(submissions);
+    return count;
+  });
 
 /** Arabic message for grading RPC errors. */
-export function gradingErrorMessage(message: string): string {
-  const code = message.match(/AWJ_[A-Z_]+/)?.[0];
-  switch (code) {
+export function gradingErrorMessage(message: string, code?: string): string {
+  if (code === 'PGRST202' || code === 'PGRST203' || /could not find the function|schema cache/i.test(message)) {
+    return 'واجهة قاعدة البيانات غير متزامنة مع الصفحة. أعد تحميلها؛ إذا استمر الخطأ فأبلغ الدعم.';
+  }
+  if (code === '57014') return 'انتهت مهلة الحفظ. حُفظت المحاولة مرة واحدة فقط؛ أعد الإرسال عند جاهزيتك.';
+  if (code === '22021' || /invalid byte sequence|unsupported Unicode|UTF-8/i.test(message)) {
+    return 'احتوى النص على محارف مخفية غير صالحة. أزلها ثم أعد الإرسال.';
+  }
+  const awjCode = message.match(/AWJ_[A-Z_]+/)?.[0];
+  switch (awjCode) {
     case 'AWJ_NOT_LATEST':
       return 'سلّم الطالب نسخة أحدث، افتحها لتصحيحها';
     case 'AWJ_UNMARKED':
@@ -147,8 +180,13 @@ export function gradingErrorMessage(message: string): string {
     case 'AWJ_NOT_GRADED':
       return 'أرسل النتيجة أولاً';
     default:
-      return 'تعذّر الحفظ، حاول مرة أخرى';
+      return 'تعذّر الحفظ بسبب خطأ في الخادم. راجع الرسالة في سجل المتصفح قبل إعادة المحاولة.';
   }
+}
+
+export function gradingErrorFrom(error: unknown): string {
+  const e = error as { message?: string; code?: string } | null;
+  return gradingErrorMessage(e?.message ?? String(error ?? ''), e?.code);
 }
 
 // ---------------------------------------------------------------- BTEC rule (same as btec_grade() in the DB)

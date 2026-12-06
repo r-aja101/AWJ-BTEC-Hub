@@ -24,6 +24,7 @@ import {
   fetchOverview,
   fetchSubmissionGrading,
   flattenCriteria,
+  gradingErrorFrom,
   gradingErrorMessage,
   requestResubmission,
   resultOf,
@@ -177,7 +178,7 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
   const withOverrides = data.recipients.filter((r) => criteria.some((c) => marks[markKey(c.id, r.id)]));
 
   function fail(e: unknown) {
-    toast({ title: gradingErrorMessage(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? '')), variant: 'destructive' });
+    toast({ title: gradingErrorFrom(e), variant: 'destructive' });
     void queryClient.invalidateQueries({ queryKey: ['grading-overview', a.id] });
     void queryClient.invalidateQueries({ queryKey: ['assignment-board', a.id] });
   }
@@ -242,7 +243,7 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
       setComposing(false);
       setSentNow(RESULT_LABEL[out[0]?.result ?? result]);
       const names = data.recipients.map((r) => r.name);
-      toast({ title: `✓ وصل الفيدباك لـ ${names.length > 2 ? `${names.length} طلاب` : names.join(' و') || item.name}` });
+      toast({ title: `حُفظ الفيدباك لـ ${names.length > 2 ? `${names.length} طلاب` : names.join(' و') || item.name}` });
       void queryClient.invalidateQueries({ queryKey: ['grading-overview', a.id] });
       void queryClient.invalidateQueries({ queryKey: ['assignment-board', a.id] });
       void queryClient.invalidateQueries({ queryKey: ['grading', sub] });

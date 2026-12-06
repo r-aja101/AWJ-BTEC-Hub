@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Send } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -17,6 +17,7 @@ import { btn } from '@/components/shared/kit';
 import { DeclarationCheck } from '@/components/shared/DeclarationCheck';
 import { ImperativeWarning } from './ImperativeWarning';
 import { TEACHER_DECLARATION } from '@/lib/pearson';
+import { cleanUserText } from '@/lib/text';
 
 interface Props {
   open: boolean;
@@ -47,11 +48,20 @@ function Editor({ initialBody, extras, grade, result, alreadySent, unmarked, onS
   const [busy, setBusy] = useState(false);
   const [warn, setWarn] = useState(false);
   const [declared, setDeclared] = useState(false);
+  const inFlight = useRef(false);
   async function go() {
+    if (inFlight.current) return;
+    const cleaned = cleanUserText(body).trim();
+    if (!cleaned || !declared) return;
     setWarn(false);
+    inFlight.current = true;
     setBusy(true);
-    await onSend(body.trim());
-    setBusy(false);
+    try {
+      await onSend(cleaned);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
   }
   return (
     <div className="flex flex-col gap-4">
@@ -86,11 +96,11 @@ function Editor({ initialBody, extras, grade, result, alreadySent, unmarked, onS
           ))}
         </div>
       )}
-      <p className="-mb-2 text-xs text-muted-foreground">يصل للطالب فوراً مع تنبيه، ويرى أحكامك على كل معيار.</p>
+      <p className="-mb-2 text-xs text-muted-foreground">يُحفظ الفيدباك أولاً، ثم يعالج النظام التنبيه وعينة التحقق في الخلفية.</p>
       <DeclarationCheck text={TEACHER_DECLARATION} checked={declared} onChange={setDeclared} testId="check-teacher-declaration" />
       <button
         type="button"
-        disabled={busy || !body.trim() || !declared}
+        disabled={busy || !cleanUserText(body).trim() || !declared}
         onClick={() => (unmarked.length > 0 ? setWarn(true) : void go())}
         data-testid="button-send-feedback"
         className={btn({ size: 'lg' })}
@@ -108,7 +118,7 @@ function Editor({ initialBody, extras, grade, result, alreadySent, unmarked, onS
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">
             <AlertDialogCancel data-testid="button-unmarked-back">ارجع</AlertDialogCancel>
-            <AlertDialogAction data-testid="button-unmarked-send" onClick={() => void go()}>أرسل هكذا</AlertDialogAction>
+            <AlertDialogAction data-testid="button-unmarked-send" disabled={busy} onClick={() => void go()}>أرسل هكذا</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
