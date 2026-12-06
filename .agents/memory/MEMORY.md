@@ -1,3 +1,4 @@
 - [AWJ data platform](awj-supabase.md) — all app data in user's Supabase (not Replit DB/api-server); secret names and pooler URL rule.
 - [Real schools & coordinators](real-schools.md) — 3 real schools never touched by demo reset; coordinators made by user in dashboard (Auto Confirm ON).
 - [Demo school design](demo-school.md) — fixed demo_accounts, reset aborts if real schools change; seed inside reset_demo(); demo files must not be accidentally similar.
+- [Supabase void RPC status](supabase-void-rpc-status.md) — tests for void RPCs should accept any successful 2xx response, including 204.
