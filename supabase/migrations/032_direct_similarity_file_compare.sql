@@ -137,6 +137,8 @@ declare
   v_shingles_b integer[];
   v_size_a bigint;
   v_size_b bigint;
+  v_unreadable_a boolean := false;
+  v_unreadable_b boolean := false;
   v_name_a text;
   v_name_b text;
   v_mime_a text;
@@ -181,6 +183,7 @@ begin
     v_name_a := left(btrim(coalesce(p_local_a ->> 'file_name', '')), 200);
     v_mime_a := lower(coalesce(p_local_a ->> 'mime', ''));
     v_size_a := nullif(p_local_a ->> 'size_bytes', '')::bigint;
+    v_unreadable_a := coalesce((p_local_a ->> 'unreadable')::boolean, false);
     if v_sha_a !~ '^[0-9a-f]{64}$' or v_kind_a not in ('image', 'pdf', 'word')
        or v_name_a = '' or v_size_a is null or v_size_a < 1 or v_size_a > 10485760 then
       raise exception 'AWJ_INVALID_FILE';
@@ -218,6 +221,7 @@ begin
     v_name_b := left(btrim(coalesce(p_local_b ->> 'file_name', '')), 200);
     v_mime_b := lower(coalesce(p_local_b ->> 'mime', ''));
     v_size_b := nullif(p_local_b ->> 'size_bytes', '')::bigint;
+    v_unreadable_b := coalesce((p_local_b ->> 'unreadable')::boolean, false);
     if v_sha_b !~ '^[0-9a-f]{64}$' or v_kind_b not in ('image', 'pdf', 'word')
        or v_name_b = '' or v_size_b is null or v_size_b < 1 or v_size_b > 10485760 then
       raise exception 'AWJ_INVALID_FILE';
@@ -238,9 +242,9 @@ begin
     v_score := 100;
   elsif v_kind_a in ('pdf', 'word') and v_kind_b in ('pdf', 'word') then
     if (p_file_a is not null and (v_fa.unreadable or cardinality(v_shingles_a) < 8))
-       or (p_local_a is not null and cardinality(v_shingles_a) < 8)
+       or (p_local_a is not null and (v_unreadable_a or cardinality(v_shingles_a) < 8))
        or (p_file_b is not null and (v_fb.unreadable or cardinality(v_shingles_b) < 8))
-       or (p_local_b is not null and cardinality(v_shingles_b) < 8) then
+       or (p_local_b is not null and (v_unreadable_b or cardinality(v_shingles_b) < 8)) then
       return jsonb_build_object('checked', false, 'error', 'AWJ_TEXT_UNAVAILABLE',
         'reason', 'تعذّر استخراج نص كافٍ من أحد ملفي PDF أو Word.', 'file_a', v_meta_a, 'file_b', v_meta_b);
     end if;
