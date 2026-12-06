@@ -41,6 +41,7 @@ const rule = (radar, assignment, owner) => { const r = row(radar, assignment, ow
 
 try {
   const A = await newSchool('rA');
+  const B = await newSchool('rB');
   const t = await newMember('rt', A.school, A.token, 'teacher');
   const t2 = await newMember('rt2', A.school, A.token, 'teacher');
   const s1 = await newMember('rs1', A.school, A.token, 'student');
@@ -97,6 +98,14 @@ try {
   const recent = (await rpc('class_recent_submissions', { p_class: k1.id }, t.token)).json;
   ok(recent.length === 4 && recent[0].submitted_at >= recent[1].submitted_at && recent[0].submitter_name, 'teacher gets latest submissions, newest first');
   ok(failed(await rpc('class_recent_submissions', { p_class: k1.id }, t2.token)) && failed(await rpc('class_recent_submissions', { p_class: k1.id }, s1.token)), 'others cannot read latest submissions');
+  ok((await rpc('class_recent_submissions', { p_class: k1.id }, A.token)).status === 200, 'coordinator reads recent submissions in own school');
+  ok(failed(await rpc('class_recent_submissions', { p_class: k1.id }, B.token)), 'other-school coordinator cannot read recent submissions');
+  ok(!failed(await rpc('set_verifier', { p_id: t.id, p_on: true }, A.token)) &&
+     (await rpc('class_recent_submissions', { p_class: k1.id }, t.token)).status === 200,
+     'internal verifier who teaches the class can read recent submissions');
+  ok(!failed(await rpc('set_verifier', { p_id: t2.id, p_on: true }, A.token)) &&
+     failed(await rpc('class_recent_submissions', { p_class: k1.id }, t2.token)),
+     'internal verifier who does not teach the class is blocked');
   ok(await visible(`assignment_opens?select=student_id&assignment_id=eq.${a2}`, t.token) === 1 && await visible('assignment_opens?select=student_id', s2.token) === 0 &&
      await visible('assignment_opens?select=student_id', t2.token) === 0, 'opens: teacher sees them, classmates and other teachers do not');
   ok(failed(await rpc('mark_assignment_opened', { p_assignment: a2 }, s4.token)) && failed(await rpc('mark_assignment_opened', { p_assignment: a2 }, t.token)), 'students of other classes and teachers cannot mark opens');

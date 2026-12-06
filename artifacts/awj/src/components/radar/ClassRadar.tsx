@@ -21,8 +21,24 @@ const PREVIEW = 6;
 
 /** Class radar: who needs the teacher now (rules live in the DB function class_radar). */
 export function ClassRadar({ classId }: { classId: string }) {
+  const [recentForbidden, setRecentForbidden] = useState(false);
   const radar = useQuery({ queryKey: ['radar', classId], queryFn: () => fetchRadar(classId), refetchInterval: 30_000 });
-  const recent = useQuery({ queryKey: ['radar-recent', classId], queryFn: () => fetchRecent(classId) });
+  const recent = useQuery({
+    queryKey: ['radar-recent', classId],
+    queryFn: () => fetchRecent(classId),
+    retry: false,
+    retryOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    enabled: !recentForbidden,
+  });
+  useEffect(() => {
+    if (String((recent.error as { message?: unknown } | null)?.message ?? '').includes('AWJ_FORBIDDEN')) {
+      setRecentForbidden(true);
+    } else if (recent.isSuccess) {
+      setRecentForbidden(false);
+    }
+  }, [recent.error, recent.isSuccess]);
   useRealtimeInserts('submissions', [['radar-recent', classId], ['radar', classId]]);
   const [action, setAction] = useState<RadarAction>(null);
 
@@ -43,7 +59,15 @@ export function ClassRadar({ classId }: { classId: string }) {
 
   return (
     <>
-      <RadarView radar={radar.data} recent={recent.data ?? []} now={now} onAction={setAction} />
+      <RadarView
+        radar={radar.data}
+        recent={recent.data ?? []}
+        recentError={recent.error}
+        recentLoading={recent.isLoading}
+        onRetryRecent={() => void recent.refetch()}
+        now={now}
+        onAction={setAction}
+      />
       <RadarDialogs action={action} onClose={() => setAction(null)} classId={classId} />
     </>
   );
@@ -51,7 +75,23 @@ export function ClassRadar({ classId }: { classId: string }) {
 
 
 /** The radar itself. Without `onAction` it is read-only (landing-page preview of the demo class). */
-export function RadarView({ radar, recent, now, onAction }: { radar: Radar; recent: RecentSubmission[]; now: number; onAction?: (a: RadarAction) => void }) {
+export function RadarView({
+  radar,
+  recent,
+  recentError,
+  recentLoading,
+  onRetryRecent,
+  now,
+  onAction,
+}: {
+  radar: Radar;
+  recent: RecentSubmission[];
+  recentError?: unknown;
+  recentLoading?: boolean;
+  onRetryRecent?: () => void;
+  now: number;
+  onAction?: (a: RadarAction) => void;
+}) {
   const rows = radar.rows;
   const byTone = (t: StatusTone) => rows.filter((r) => r.color === t);
   const pending = rows.filter((r) => r.color === 'none').length;
@@ -161,7 +201,22 @@ export function RadarView({ radar, recent, now, onAction }: { radar: Radar; rece
                 </span>
                 آخر التسليمات
               </h2>
-              {recent.length === 0 ? (
+              {recentError ? (
+                <div role="alert" className="mt-3 rounded-xl border border-status-red-border bg-status-red/5 p-3 text-sm text-status-red">
+                  <p>
+                    {String((recentError as { message?: unknown })?.message ?? '').includes('AWJ_FORBIDDEN')
+                      ? 'لا تملك صلاحية عرض تسليمات هذا الصف. اختر صفاً تدرّسه.'
+                      : 'تعذّر تحميل آخر التسليمات.'}
+                  </p>
+                  {onRetryRecent && (
+                    <button type="button" onClick={onRetryRecent} className="mt-2 underline">
+                      أعد المحاولة
+                    </button>
+                  )}
+                </div>
+              ) : recentLoading ? (
+                <p className="mt-3 text-sm text-muted-foreground">جارٍ تحميل التسليمات…</p>
+              ) : recent.length === 0 ? (
                 <p className="mt-3 text-sm text-muted-foreground">لا تسليمات بعد.</p>
               ) : (
                 <ul className="mt-3 flex flex-col divide-y divide-border/60">

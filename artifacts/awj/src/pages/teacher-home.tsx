@@ -34,9 +34,18 @@ export default function TeacherHome() {
   });
 
   const [picked, setPicked] = useState(() => localStorage.getItem(RADAR_CLASS_KEY));
+  const list = classes.data ?? [];
+  useEffect(() => {
+    if (!classes.isSuccess || !profile || !(isActive(profile) && profile.role === 'teacher')) return;
+    const saved = localStorage.getItem(RADAR_CLASS_KEY);
+    if (saved && list.some((c) => c.id === saved)) return;
+    const first = list[0]?.id ?? null;
+    setPicked(first);
+    if (first) setRadarClass(first);
+    else localStorage.removeItem(RADAR_CLASS_KEY);
+  }, [classes.isSuccess, list, profile]);
   if (profile && !(isActive(profile) && profile.role === 'teacher')) return <Redirect to={homePathFor(profile)} replace />;
 
-  const list = classes.data ?? [];
   const showForm = creating || (classes.isSuccess && list.length === 0);
   const radarClass = list.find((c) => c.id === picked)?.id ?? list[0]?.id ?? null;
   // same query as the radar: when work waits for grading, "ابدأ التصحيح" is the main action
