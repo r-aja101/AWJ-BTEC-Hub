@@ -195,6 +195,7 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
     });
     try {
       await setMark(sub, criterion, verdict, note, student);
+      await queryClient.invalidateQueries({ queryKey: ['radar'] });
     } catch (e) {
       setMarks((m) => {
         const n = { ...m };
@@ -214,6 +215,7 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
     setMarks((x) => ({ ...x, [k]: { ...m, note } }));
     try {
       await setMark(sub, criterion, m.verdict, note);
+      await queryClient.invalidateQueries({ queryKey: ['radar'] });
     } catch (e) {
       setMarks((x) => ({ ...x, [k]: m }));
       fail(e);
@@ -247,7 +249,7 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
       void queryClient.invalidateQueries({ queryKey: ['grading-overview', a.id] });
       void queryClient.invalidateQueries({ queryKey: ['assignment-board', a.id] });
       void queryClient.invalidateQueries({ queryKey: ['grading', sub] });
-      void queryClient.invalidateQueries({ queryKey: ['radar'] });
+      await queryClient.invalidateQueries({ queryKey: ['radar'] });
       return true;
     } catch (e) {
       fail(e);
