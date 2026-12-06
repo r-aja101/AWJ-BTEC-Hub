@@ -1,3 +1,3 @@
 - [AWJ data platform](awj-supabase.md) — all app data in user's Supabase (not Replit DB/api-server); secret names and pooler URL rule.
 - [Real schools & coordinators](real-schools.md) — 3 real schools never touched by demo reset; coordinators made by user in dashboard (Auto Confirm ON).
-- [Demo school design](demo-school.md) — fixed demo_accounts, reset aborts if real schools change; seed new milestone data inside reset_demo().
+- [Demo school design](demo-school.md) — fixed demo_accounts, reset aborts if real schools change; seed inside reset_demo(); storage cleanup via API+Vault.

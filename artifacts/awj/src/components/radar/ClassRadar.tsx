@@ -114,8 +114,17 @@ export function RadarView({ radar, recent, now, onAction }: { radar: Radar; rece
                       className="mt-2"
                       testId={`progress-${a.id}`}
                     />
-                    <div className="mt-1.5 text-xs text-muted-foreground">
-                      ينتظرون تصحيحك: <span className="num text-foreground">{a.waiting_grade}</span>
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <span>ينتظرون تصحيحك: <span className="num text-foreground">{a.waiting_grade}</span></span>
+                      {onAction && a.submitted > 0 && (
+                        <Link
+                          href={`/t/assignments/${a.id}/grade`}
+                          data-testid={`link-start-grading-${a.id}`}
+                          className="inline-flex h-8 items-center rounded-lg border border-primary/50 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+                        >
+                          ابدأ التصحيح
+                        </Link>
+                      )}
                     </div>
                   </li>
                 ))}

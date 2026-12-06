@@ -1,6 +1,6 @@
 import { Link, Redirect, useParams } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Pencil } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, Pencil } from 'lucide-react';
 import { AppHeader, PageShell } from '@/components/shared';
 import { AssignmentView } from '@/components/assignment/AssignmentView';
 import { SubmissionsTable } from '@/components/submission/SubmissionsTable';
@@ -51,6 +51,15 @@ export default function AssignmentPage() {
             <>
               <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
                 <h1 data-testid="text-assignment-title" dir="auto" className="font-display text-3xl font-bold">{a.title}</h1>
+                <div className="flex gap-2">
+                <Link
+                  href={`/t/assignments/${a.id}/grade`}
+                  data-testid="link-start-grading"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                >
+                  <ClipboardCheck className="h-4 w-4" />
+                  ابدأ التصحيح
+                </Link>
                 <Link
                   href={`/t/assignments/${a.id}/edit`}
                   data-testid="link-edit-assignment"
@@ -59,6 +68,7 @@ export default function AssignmentPage() {
                   <Pencil className="h-4 w-4" />
                   تعديل
                 </Link>
+                </div>
               </div>
             </>
           ) : (

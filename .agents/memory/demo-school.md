@@ -6,3 +6,5 @@ description: How the judges' demo school is built/reset and the rules future mil
 - `reset_demo()` aborts on any change to the real-schools fingerprint. **Why:** user's hard rule — real schools (مؤتة/الجعفرية/المزار) must never be touched.
 - The DB trigger blocks password changes for demo users, so the reset script must recreate (delete + create) a demo user instead of resetting its password.
 - **How to apply:** new milestones (grading, feedback, similarity) add their seed rows inside `reset_demo()` and extend `scripts/tests/demo.security.mjs`.
+- Deleting rows from `storage.objects` in SQL leaves the real files behind, so demo upload cleanup calls the Storage API through pg_net with the service key kept in Vault (the reset script upserts it). **Why:** the user asked that reset remove every file uploaded in the demo. **How to apply:** never delete storage objects with plain SQL. If the cleanup returns -1, the Vault secrets are missing; run the reset script once.
+- Seeded demo grades must cover U/P/M/D and include at least one "مطلوب تعديل" for يزن, because judges view results as يزن.

@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, Users } from 'lucide-react';
+import { Link } from 'wouter';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronLeft, ClipboardCheck, MessageSquarePlus, Users } from 'lucide-react';
 import { StatusBadge, type StatusTone } from '@/components/shared';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/lib/supabase';
 import type { AssignmentFull } from '@/lib/assignments';
 import { fetchSubmissions, formatShort, type Submission } from '@/lib/submissions';
 import { SubmittedFiles } from './SubmittedFiles';
+import { GradeLetter } from '@/components/grading/GradeLetter';
+import { useToast } from '@/hooks/use-toast';
+import { RESULT_LABEL, RESULT_TONE, addNoteToMany, fetchOverview, gradingErrorMessage, type OverviewItem } from '@/lib/grading';
 
 interface Owner {
   key: string;
@@ -45,7 +49,11 @@ export function SubmissionsTable({ a }: { a: AssignmentFull }) {
       });
     },
   });
+  const overview = useQuery({ queryKey: ['grading-overview', a.id], queryFn: () => fetchOverview(a.id), refetchInterval: 30_000 });
+  const grading = useMemo(() => new Map((overview.data ?? []).map((x) => [x.submission_id, x])), [overview.data]);
   const [open, setOpen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [noteOpen, setNoteOpen] = useState(false);
 
   const rows = useMemo<Row[]>(() => {
     if (!owners.data || !subs.data) return [];
@@ -78,6 +86,17 @@ export function SubmissionsTable({ a }: { a: AssignmentFull }) {
     <section data-testid="section-submissions" className="rounded-2xl border border-card-border bg-card">
       <div className="flex items-center justify-between gap-3 p-4 sm:p-5">
         <h2 className="font-display text-lg font-semibold">التسليمات</h2>
+        {picked.size > 0 && (
+          <button
+            type="button"
+            onClick={() => setNoteOpen(true)}
+            data-testid="button-bulk-note"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/60 px-3 text-sm font-semibold text-primary hover:bg-primary/10"
+          >
+            <MessageSquarePlus className="h-4 w-4" />
+            ملاحظة لـ <span className="num">{picked.size}</span>
+          </button>
+        )}
         <span data-testid="text-submitted-count" className="font-display text-lg font-bold">
           سلّم <span className="text-primary">{submitted}</span> من {rows.length}
         </span>
@@ -91,8 +110,12 @@ export function SubmissionsTable({ a }: { a: AssignmentFull }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-muted-foreground">
+                <th className="w-10 ps-4">
+                  <span className="sr-only">تحديد</span>
+                </th>
                 <th className="px-4 py-2 text-start font-medium">{isGroup ? 'المجموعة' : 'الطالب'}</th>
                 <th className="px-4 py-2 text-start font-medium">الحالة</th>
+                <th className="px-4 py-2 text-start font-medium">التقييم</th>
                 <th className="px-4 py-2 text-start font-medium">النسخة</th>
                 <th className="px-4 py-2 text-start font-medium">الوقت</th>
                 <th className="w-8" />
@@ -106,11 +129,32 @@ export function SubmissionsTable({ a }: { a: AssignmentFull }) {
                   onClick={() => r.latest && setOpen(r.key)}
                   className={r.latest ? 'cursor-pointer border-t border-border/60 hover:bg-background/40' : 'border-t border-border/60'}
                 >
+                  <td className="ps-4" onClick={(e) => e.stopPropagation()}>
+                    {r.latest && (
+                      <input
+                        type="checkbox"
+                        aria-label={`تحديد ${r.name}`}
+                        checked={picked.has(r.latest.id)}
+                        onChange={(e) => {
+                          const id = r.latest!.id;
+                          setPicked((p) => {
+                            const n = new Set(p);
+                            if (e.target.checked) n.add(id);
+                            else n.delete(id);
+                            return n;
+                          });
+                        }}
+                        data-testid={`checkbox-row-${r.key}`}
+                        className="h-4 w-4 accent-[hsl(var(--primary))]"
+                      />
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <div dir="auto" className="font-medium">{r.name}</div>
                     {r.detail && <div className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{r.detail}</div>}
                   </td>
                   <td className="px-4 py-3"><StatusBadge tone={r.status.tone} label={r.status.label} /></td>
+                  <td className="px-4 py-3">{r.latest && <GradingCell g={grading.get(r.latest.id)} />}</td>
                   <td className="px-4 py-3 font-display font-bold text-primary" dir="ltr">{r.latest ? `v${r.latest.version}` : '—'}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{r.latest ? formatShort(r.latest.submitted_at) : '—'}</td>
                   <td className="px-2">{r.latest && <ChevronLeft className="h-4 w-4 text-muted-foreground" />}</td>
@@ -126,7 +170,80 @@ export function SubmissionsTable({ a }: { a: AssignmentFull }) {
           {selected?.latest && <SubmissionDetail a={a} row={selected} isGroup={isGroup} />}
         </DialogContent>
       </Dialog>
+
+      <BulkNoteDialog
+        open={noteOpen}
+        onOpenChange={setNoteOpen}
+        ids={[...picked]}
+        onDone={() => {
+          setPicked(new Set());
+          setNoteOpen(false);
+        }}
+        assignmentId={a.id}
+      />
     </section>
+  );
+}
+
+function GradingCell({ g }: { g: OverviewItem | undefined }) {
+  if (!g) return null;
+  if (!g.sent) return <span className="text-xs text-muted-foreground">ينتظر التصحيح</span>;
+  const first = g.results[0];
+  const anyRevision = g.results.some((x) => x.result === 'needs_revision');
+  const result = anyRevision ? 'needs_revision' : 'graded';
+  return (
+    <span className="inline-flex items-center gap-2">
+      {first && <GradeLetter grade={first.grade} size="sm" />}
+      <StatusBadge tone={RESULT_TONE[result]} label={RESULT_LABEL[result]} />
+    </span>
+  );
+}
+
+function BulkNoteDialog({ open, onOpenChange, ids, onDone, assignmentId }: { open: boolean; onOpenChange: (o: boolean) => void; ids: string[]; onDone: () => void; assignmentId: string }) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg" dir="rtl">
+        <DialogTitle className="font-display text-xl">نفس الملاحظة لـ {ids.length}</DialogTitle>
+        <p className="text-sm text-muted-foreground">تُضاف لفيدباك كل واحد منهم. من وصله فيدباك سابقاً تُضاف له الآن ويصله تنبيه.</p>
+        <textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={500}
+          rows={4}
+          dir="auto"
+          placeholder="مثال: انتبهوا لترقيم الصفحات"
+          data-testid="input-bulk-note"
+          className="w-full resize-y rounded-xl border border-input bg-background p-3 text-sm outline-none focus:border-primary"
+        />
+        <button
+          type="button"
+          disabled={busy || !note.trim()}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              const n = await addNoteToMany(ids, note.trim());
+              toast({ title: `أُضيفت الملاحظة لـ ${n}` });
+              setNote('');
+              onDone();
+              void queryClient.invalidateQueries({ queryKey: ['grading-overview', assignmentId] });
+              void queryClient.invalidateQueries({ queryKey: ['grading'] });
+            } catch (e) {
+              toast({ title: gradingErrorMessage((e as Error).message ?? ''), variant: 'destructive' });
+            } finally {
+              setBusy(false);
+            }
+          }}
+          data-testid="button-save-bulk-note"
+          className="h-11 rounded-xl bg-primary px-5 font-semibold text-primary-foreground disabled:opacity-50"
+        >
+          أضف الملاحظة
+        </button>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -141,7 +258,17 @@ function SubmissionDetail({ a, row, isGroup }: { a: AssignmentFull; row: Row; is
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <DialogTitle className="font-display text-xl">{row.name}</DialogTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2 pe-8">
+          <DialogTitle className="font-display text-xl">{row.name}</DialogTitle>
+          <Link
+            href={`/t/assignments/${a.id}/grade?s=${row.latest!.id}`}
+            data-testid="link-grade-this"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:opacity-90"
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            صحّح
+          </Link>
+        </div>
         <p className="mt-1 text-sm text-muted-foreground">
           <span dir="ltr">v{s.version}</span> · {formatShort(s.submitted_at)}
           {s.is_late && <span className="text-status-yellow"> · متأخر</span>}

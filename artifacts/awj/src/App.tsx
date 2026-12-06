@@ -16,6 +16,7 @@ import StudentJoin from '@/pages/student-join';
 import TeacherClass from '@/pages/teacher-class';
 import AssignmentEditor from '@/pages/assignment-editor';
 import AssignmentPage from '@/pages/assignment-view';
+import GradePage from '@/pages/grade';
 import StudentAssignment from '@/pages/student-assignment';
 import ProfilePage from '@/pages/profile';
 import { DemoBanner } from '@/components/shared/DemoBanner';
@@ -66,6 +67,9 @@ function Router() {
         </Route>
         <Route path="/t/assignments/:id/edit">
           <RequireUser roles={['teacher']}><AssignmentEditor /></RequireUser>
+        </Route>
+        <Route path="/t/assignments/:id/grade">
+          <RequireUser roles={['teacher']}><GradePage /></RequireUser>
         </Route>
         <Route path="/t/assignments/:id">
           <RequireUser roles={['teacher']}><AssignmentPage /></RequireUser>

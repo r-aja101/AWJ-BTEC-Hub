@@ -15,6 +15,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { SubmittedFiles } from '@/components/submission/SubmittedFiles';
+import { MyResultCard } from '@/components/grading/MyResultCard';
+import { fetchMyResults, RESULT_LABEL, RESULT_TONE } from '@/lib/grading';
 import { UploadZone } from '@/components/submission/UploadZone';
 import { useUploads } from '@/components/submission/useUploads';
 import { useAuth } from '@/contexts/auth';
@@ -137,6 +139,13 @@ function Workspace({
   const latest = submissions.find((s) => s.is_latest) ?? submissions[0];
   const older = submissions.filter((s) => s.id !== latest?.id);
 
+  const results = useQuery({
+    queryKey: ['my-results', a.id, userId],
+    queryFn: () => fetchMyResults(a.id),
+    refetchInterval: 30_000,
+  });
+  const myResult = results.data?.[0];
+
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -153,7 +162,12 @@ function Workspace({
   const [justSubmitted, setJustSubmitted] = useState<number | null>(null);
   const [confirmBlank, setConfirmBlank] = useState(0);
 
-  const status = a.due_at ? studentStatus(a.due_at, a.allow_late, latest, now) : null;
+  const status =
+    myResult?.is_latest
+      ? { tone: RESULT_TONE[myResult.result], label: RESULT_LABEL[myResult.result] }
+      : a.due_at
+        ? studentStatus(a.due_at, a.allow_late, latest, now)
+        : null;
   const byTask = useMemo(() => {
     const m = new Map<string, typeof uploads.items>();
     for (const it of uploads.items) m.set(it.taskId, [...(m.get(it.taskId) ?? []), it]);
@@ -262,6 +276,8 @@ function Workspace({
       {pastDue && !a.allow_late && (
         <Notice tone="red" icon={<Lock className="h-5 w-5" />}>انتهى موعد التسليم.</Notice>
       )}
+
+      {myResult && !composing && <MyResultCard r={myResult} onNewVersion={canSubmit ? startNewVersion : undefined} />}
 
       {latest && !composing && (
         <section data-testid="card-latest" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-card-border bg-card p-4">

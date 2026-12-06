@@ -265,7 +265,14 @@ try {
   await db.query("commit");
   console.log(`files: ${files.length} uploaded`);
 
-  // 3. rebuild the demo school
+  // 3. Vault keys so reset_demo() (also the daily pg_cron run) can delete demo uploads via the Storage API
+  for (const [name, value] of [["awj_supabase_url", url], ["awj_service_role_key", key]] as const) {
+    const { rows: found } = await db.query<{ id: string }>("select id from vault.secrets where name = $1", [name]);
+    if (found[0]) await db.query("select vault.update_secret($1, $2)", [found[0].id, value]);
+    else await db.query("select vault.create_secret($1, $2)", [value, name]);
+  }
+
+  // 4. rebuild the demo school
   const { rows } = await db.query<{ r: unknown }>("select public.reset_demo() as r");
   console.log("reset_demo:", JSON.stringify(rows[0]!.r));
 } finally {

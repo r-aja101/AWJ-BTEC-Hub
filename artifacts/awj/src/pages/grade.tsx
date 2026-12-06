@@ -1,0 +1,312 @@
+import { useMemo, useState } from 'react';
+import { Link, Redirect, useLocation, useParams, useSearch } from 'wouter';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, ArrowRight, CheckCircle2, PenLine, Users } from 'lucide-react';
+import { AppHeader, PageShell } from '@/components/shared';
+import { WorkPanel } from '@/components/grading/WorkPanel';
+import { CriteriaPanel, markKey, type MarkMap } from '@/components/grading/CriteriaPanel';
+import { CommentBank } from '@/components/grading/CommentBank';
+import { FeedbackDialog } from '@/components/grading/FeedbackDialog';
+import { GradeLetter } from '@/components/grading/GradeLetter';
+import { useAuth } from '@/contexts/auth';
+import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/lib/supabase';
+import { homePathFor, isActive } from '@/lib/auth';
+import { ASSIGNMENT_FULL_SELECT, sortAssignment, type AssignmentFull } from '@/lib/assignments';
+import { fetchSubmissions, type Submission } from '@/lib/submissions';
+import {
+  RESULT_LABEL,
+  btecGrade,
+  composeFeedback,
+  composeOverride,
+  fetchBank,
+  fetchOverview,
+  fetchSubmissionGrading,
+  flattenCriteria,
+  gradingErrorMessage,
+  resultOf,
+  sendFeedback,
+  setMark,
+  setReviewComments,
+  type BankComment,
+  type GradedCriterion,
+  type OverviewItem,
+  type SubmissionGrading,
+  type Verdict,
+} from '@/lib/grading';
+import { cn } from '@/lib/utils';
+
+/** First unsent submission after the current one (wrapping), never the current one. */
+function nextUnsent(items: OverviewItem[], current: string | undefined) {
+  const i = items.findIndex((x) => x.submission_id === current);
+  const ordered = [...items.slice(i + 1), ...items.slice(0, Math.max(i, 0))];
+  return ordered.find((x) => !x.sent && x.submission_id !== current)?.submission_id ?? null;
+}
+
+/** Fast grading (/t/assignments/:id/grade?s=<submission>). */
+export default function GradePage() {
+  const { id } = useParams<{ id: string }>();
+  const search = useSearch();
+  const [, navigate] = useLocation();
+  const { profile } = useAuth();
+
+  const assignment = useQuery({
+    queryKey: ['assignment', id],
+    queryFn: async () => {
+      const { data, error } = await supabase!.from('assignments').select(`${ASSIGNMENT_FULL_SELECT}, classes(name)`).eq('id', id).maybeSingle();
+      if (error) throw error;
+      return data ? (sortAssignment(data as unknown as AssignmentFull) as AssignmentFull & { classes: { name: string } | null }) : null;
+    },
+  });
+  const overview = useQuery({ queryKey: ['grading-overview', id], queryFn: () => fetchOverview(id) });
+  const subs = useQuery({ queryKey: ['submissions', id], queryFn: () => fetchSubmissions(id) });
+  const bank = useQuery({ queryKey: ['comment-bank'], queryFn: fetchBank });
+
+  if (profile && !(isActive(profile) && profile.role === 'teacher')) return <Redirect to={homePathFor(profile)} replace />;
+  if (assignment.isSuccess && !assignment.data) return <Redirect to="/t" replace />;
+
+  const a = assignment.data;
+  const items = overview.data ?? [];
+  const wanted = new URLSearchParams(search).get('s');
+  const current = items.find((x) => x.submission_id === wanted) ?? items.find((x) => !x.sent) ?? items[0];
+  const sentCount = items.filter((x) => x.sent).length;
+  const next = nextUnsent(items, current?.submission_id);
+  const submission = subs.data?.find((s) => s.id === current?.submission_id);
+
+  function go(to: string) {
+    navigate(`/t/assignments/${id}/grade?s=${to}`, { replace: true });
+    window.scrollTo({ top: 0 });
+  }
+
+  return (
+    <PageShell width="wide" className="pb-32">
+      <AppHeader />
+      <div className="mt-8 flex flex-wrap items-end justify-between gap-3 animate-rise">
+        <div className="min-w-0">
+          <Link href={`/t/assignments/${id}`} data-testid="link-back" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+            <ArrowRight className="h-4 w-4" />
+            صفحة الواجب
+          </Link>
+          {a ? (
+            <h1 dir="auto" data-testid="text-assignment-title" className="mt-2 truncate font-display text-2xl font-bold sm:text-3xl">{a.title}</h1>
+          ) : (
+            <div className="mt-2 h-8 w-56 animate-pulse rounded-lg bg-card" />
+          )}
+        </div>
+        {overview.isSuccess && (
+          <div data-testid="text-graded-count" className="rounded-xl border border-card-border bg-card px-4 py-2 font-display text-lg font-bold">
+            صحّحت <span className="num text-primary">{sentCount}</span> من <span className="num">{items.length}</span>
+          </div>
+        )}
+      </div>
+
+      {!a || !overview.isSuccess || !subs.isSuccess || !bank.isSuccess ? (
+        <div className="mt-8 h-96 animate-pulse rounded-2xl bg-card" />
+      ) : !current || !submission ? (
+        <div className="mt-8 rounded-2xl border border-card-border bg-card p-8 text-center text-muted-foreground">لا توجد تسليمات لهذا الواجب بعد.</div>
+      ) : (
+        <Workspace
+          key={current.submission_id}
+          a={a}
+          item={current}
+          submission={submission}
+          bank={bank.data}
+          nextId={next}
+          onNext={() => next && go(next)}
+        />
+      )}
+    </PageShell>
+  );
+}
+
+function Workspace(props: { a: AssignmentFull; item: OverviewItem; submission: Submission; bank: BankComment[]; nextId: string | null; onNext: () => void }) {
+  const g = useQuery({ queryKey: ['grading', props.item.submission_id], queryFn: () => fetchSubmissionGrading(props.item.submission_id) });
+  if (g.isError) return <div className="mt-8 rounded-2xl border border-status-red-border bg-status-red-soft p-6 text-sm">{gradingErrorMessage(g.error.message)}</div>;
+  if (!g.data) return <div className="mt-8 h-96 animate-pulse rounded-2xl bg-card" />;
+  return <Grader {...props} data={g.data} />;
+}
+
+function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: AssignmentFull; item: OverviewItem; submission: Submission; bank: BankComment[]; nextId: string | null; onNext: () => void; data: SubmissionGrading }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const sub = item.submission_id;
+  const isGroup = !!item.owner_group;
+  const criteria = useMemo(() => flattenCriteria(a.tasks), [a.tasks]);
+
+  const [marks, setMarks] = useState<MarkMap>(() =>
+    Object.fromEntries(data.marks.map((m) => [markKey(m.criterion_id, m.student_id), { verdict: m.verdict, note: m.note }])),
+  );
+  const [comments, setComments] = useState<string[]>(data.comments);
+  const [composing, setComposing] = useState(false);
+  const [sentNow, setSentNow] = useState<string | null>(null);
+
+  const listFor = (student: string | null): GradedCriterion[] =>
+    criteria.map((c) => {
+      const b = marks[markKey(c.id)];
+      const o = student ? marks[markKey(c.id, student)] : undefined;
+      return { ...c, verdict: (o ?? b)?.verdict ?? null, note: o ? (o.note ?? b?.note ?? null) : (b?.note ?? null) };
+    });
+  const base = listFor(null);
+  const grade = btecGrade(base);
+  const result = resultOf(base);
+  const markedCount = base.filter((c) => c.verdict).length;
+  const withOverrides = data.recipients.filter((r) => criteria.some((c) => marks[markKey(c.id, r.id)]));
+
+  function fail(e: unknown) {
+    toast({ title: gradingErrorMessage(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? '')), variant: 'destructive' });
+    void queryClient.invalidateQueries({ queryKey: ['grading-overview', a.id] });
+  }
+
+  async function onMark(criterion: string, verdict: Verdict | null, student: string | null = null) {
+    const k = markKey(criterion, student);
+    const prev = marks[k];
+    const note = verdict ? (prev?.note ?? null) : null;
+    setMarks((m) => {
+      const n = { ...m };
+      if (verdict) n[k] = { verdict, note };
+      else delete n[k];
+      return n;
+    });
+    try {
+      await setMark(sub, criterion, verdict, note, student);
+    } catch (e) {
+      setMarks((m) => {
+        const n = { ...m };
+        if (prev) n[k] = prev;
+        else delete n[k];
+        return n;
+      });
+      fail(e);
+    }
+  }
+
+  async function onNote(criterion: string, raw: string) {
+    const k = markKey(criterion);
+    const m = marks[k];
+    if (!m) return;
+    const note = raw.trim() || null;
+    setMarks((x) => ({ ...x, [k]: { ...m, note } }));
+    try {
+      await setMark(sub, criterion, m.verdict, note);
+    } catch (e) {
+      setMarks((x) => ({ ...x, [k]: m }));
+      fail(e);
+    }
+  }
+
+  async function onComments(next: string[]) {
+    const prev = comments;
+    setComments(next);
+    try {
+      await setReviewComments(sub, next);
+      void queryClient.invalidateQueries({ queryKey: ['comment-bank'] });
+    } catch (e) {
+      setComments(prev);
+      fail(e);
+    }
+  }
+
+  const extras = withOverrides.map((r) => {
+    const own = listFor(r.id).filter((c) => marks[markKey(c.id, r.id)]);
+    return { id: r.id, name: r.name, text: composeOverride(own) };
+  });
+
+  async function send(body: string) {
+    try {
+      const out = await sendFeedback(sub, body, Object.fromEntries(extras.map((x) => [x.id, x.text])));
+      setComposing(false);
+      setSentNow(RESULT_LABEL[out[0]?.result ?? result]);
+      toast({ title: 'أُرسل الفيدباك' });
+      void queryClient.invalidateQueries({ queryKey: ['grading-overview', a.id] });
+      void queryClient.invalidateQueries({ queryKey: ['grading', sub] });
+      void queryClient.invalidateQueries({ queryKey: ['radar'] });
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  }
+
+  const sent = sentNow !== null || data.feedback.length > 0;
+
+  return (
+    <>
+      <div className="mt-6 flex flex-wrap items-center gap-4 rounded-2xl border border-card-border bg-card p-4 animate-rise">
+        <GradeLetter grade={grade} />
+        <div className="min-w-0 flex-1">
+          <div data-testid="text-owner-name" dir="auto" className="truncate font-display text-xl font-bold">{item.name}</div>
+          {isGroup && (
+            <div className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
+              <Users className="h-3.5 w-3.5 shrink-0" />
+              {data.recipients.map((r) => r.name).join('، ')}
+            </div>
+          )}
+          <div className="mt-1 text-xs text-muted-foreground">
+            حكمت على <span className="num text-foreground">{markedCount}</span> من <span className="num">{criteria.length}</span> معايير
+            {withOverrides.length > 0 && <> · معدّل لـ {withOverrides.map((r) => `${r.name} (${btecGrade(listFor(r.id))})`).join('، ')}</>}
+          </div>
+        </div>
+        {sent && (
+          <span data-testid="badge-sent" className="inline-flex items-center gap-1.5 rounded-full border border-status-green-border bg-status-green-soft px-3 py-1 text-xs font-medium text-status-green">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {sentNow ? `أُرسل · ${sentNow}` : 'أُرسل من قبل'}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <section aria-label="شغل الطالب" className="rounded-2xl border border-card-border bg-card p-4 sm:p-5 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
+          <WorkPanel a={a} s={submission} isGroup={isGroup} />
+        </section>
+        <section aria-label="المعايير" className="flex flex-col gap-6 rounded-2xl border border-card-border bg-card p-4 sm:p-5">
+          <CriteriaPanel tasks={a.tasks} marks={marks} recipients={data.recipients} isGroup={isGroup} onMark={onMark} onNote={onNote} />
+          <CommentBank bank={bank} selected={comments} onChange={(n) => void onComments(n)} />
+          {data.notes.length > 0 && (
+            <div className="text-xs text-muted-foreground">
+              ملاحظات مشتركة: <span dir="auto" className="text-foreground">{data.notes.join(' · ')}</span>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/90 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 px-5 py-3 sm:px-8">
+          <button
+            type="button"
+            onClick={() => setComposing(true)}
+            disabled={markedCount === 0}
+            data-testid="button-write-feedback"
+            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 sm:flex-none"
+          >
+            <PenLine className="h-4 w-4" />
+            اكتب الفيدباك
+          </button>
+          <button
+            type="button"
+            onClick={onNext}
+            disabled={!nextId}
+            data-testid="button-next"
+            className={cn(
+              'inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border px-5 font-semibold transition-colors disabled:opacity-40 sm:flex-none',
+              sent ? 'border-primary text-primary hover:bg-primary/10' : 'border-border hover:border-primary/60',
+            )}
+          >
+            {nextId ? 'التالي' : 'لا يوجد غير مصحّح'}
+            {nextId && <ArrowLeft className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+
+      <FeedbackDialog
+        open={composing}
+        onOpenChange={setComposing}
+        initialBody={composing ? composeFeedback(base, comments, data.notes) : ''}
+        extras={extras}
+        grade={grade}
+        result={result}
+        alreadySent={sent}
+        onSend={send}
+      />
+    </>
+  );
+}
