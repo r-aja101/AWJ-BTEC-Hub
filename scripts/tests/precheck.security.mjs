@@ -1,6 +1,6 @@
 // Live checks for the pre-submit check (milestone 8, migration 014): checklist kinds in save_assignment,
 // precheck_submission (access, items, nothing written), check_report saved by submit_assignment
-// (confirmations, unreadable files, QR keeps confirmations), activities excluded, internals not callable.
+// (confirmations, unreadable files, QR keeps confirmations), activities, internals not callable.
 // Run: node tests/precheck.security.mjs   (full suite: pnpm --filter @workspace/scripts run rls-test)
 import { randomUUID, createHash } from 'node:crypto';
 import { tag, ok, failed, rest, rpc, service, signin, D, newSchool, newMember, storageUpload, finish } from './lib.mjs';
@@ -113,6 +113,31 @@ try {
   ok(r.json.items.filter((i) => !i.ok).every((i) => i.k === 'rule' && i.type === 'confirm'), 'precheck: everything ✅ except the confirm items');
   ok(item(r.json, 'rule', { position: 5 }).actual === 11, 'precheck: min_words counts the PDF text (11 words)');
 
+  // ------------------------------------------------ file kinds: image, PDF, Word, PowerPoint, video
+  const aKinds = randomUUID();
+  const kinds = ['image', 'pdf', 'word', 'powerpoint', 'video'];
+  ok((await save(aKinds, k1.id, data({
+    title: 'أنواع الملفات',
+    questions: [],
+    checklist: kinds.map((value) => ({ kind: 'file_type', value })),
+  }), t.token)).status === 200, 'setup: file-type checks for every supported kind');
+  const kindTask = (await rest(`tasks?select=id&assignment_id=eq.${aKinds}`, s1.token)).json[0].id;
+  const typeFixtures = [
+    ['png', 'image/png'],
+    ['pdf', 'application/pdf'],
+    ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    ['pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    ['mp4', 'video/mp4'],
+  ];
+  const kindFiles = [];
+  for (const [ext, mime] of typeFixtures) {
+    const uploaded = await upload(s1, aKinds, ext, mime);
+    kindFiles.push({ task_id: kindTask, path: uploaded.path, file_name: `file.${ext}`, sha256: uploaded.sha256 });
+  }
+  r = await rpc('precheck_submission', { p_assignment: aKinds, p_files: kindFiles, p_answers: [] }, s1.token);
+  ok(r.status === 200 && kinds.every((kind, index) => item(r.json, 'rule', { position: index + 1 })?.ok),
+    'precheck: image, PDF, Word, PowerPoint and video MIME kinds are recognized');
+
   // ------------------------------------------------ submit_assignment saves the report
   r = await rpc('submit_assignment', { p_declared: true, p_assignment: a1, p_files: files, p_answers: goodAnswer, p_confirmed: [1, 2] }, s1.token);
   ok(r.json?.version === 1, 'submit: v1 with p_confirmed');
@@ -150,16 +175,17 @@ try {
   v = (await rpc('assignment_submissions', { p_assignment: a1 }, s1.token)).json.find((x) => x.version === 4);
   ok(v.check_report && JSON.stringify(v.check_report.confirmed) === '[1]', 'v4 (QR): report saved, confirmations kept');
 
-  // ------------------------------------------------ activities: no check
+  // ------------------------------------------------ activities: same precheck, without storing official check reports
   const act = randomUUID();
   ok((await rpc('save_activity', { p_id: act, p_class: k1.id, p_title: 'نشاط', p_description: null, p_due: inHours(6) }, t.token)).status === 200, 'setup: activity');
   const actTask = (await rest(`tasks?select=id&assignment_id=eq.${act}`, s1.token)).json[0].id;
   const aph = await upload(s1, act, 'png', 'image/png');
-  ok(err(await rpc('precheck_submission', { p_assignment: act, p_files: [{ task_id: actTask, path: aph.path, file_name: 'x.png' }] }, s1.token)).includes('AWJ_FORBIDDEN'),
-     'precheck: activities refused');
+  r = await rpc('precheck_submission', { p_assignment: act, p_files: [{ task_id: actTask, path: aph.path, file_name: 'x.png' }] }, s1.token);
+  ok(r.status === 200 && r.json.ok === true && item(r.json, 'task', { letter: 'A' })?.ok,
+    'precheck: an enrolled student can check a class activity');
   r = await rpc('submit_assignment', { p_declared: true, p_assignment: act, p_files: [{ task_id: actTask, path: aph.path, file_name: 'x.png', sha256: aph.sha256 }] }, s1.token);
   v = (await rpc('assignment_submissions', { p_assignment: act }, s1.token)).json[0];
-  ok(r.status === 200 && v.check_report === null, 'activity submission: no check_report');
+  ok(r.status === 200 && v.check_report === null, 'activity submission: no official check_report is stored');
   ok(err(await save(act, k1.id, data({ checklist: [{ kind: 'file_type', value: 'pdf' }] }), t.token)).length > 0, 'activity: conditions cannot be added through save_assignment');
 
   // ------------------------------------------------ late: ⚠️ deadline in the report
