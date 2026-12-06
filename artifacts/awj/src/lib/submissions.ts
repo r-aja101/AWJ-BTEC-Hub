@@ -110,9 +110,27 @@ export async function readText(file: Blob, kind: FileKind, name: string): Promis
     }
     text = text.replace(/\s+\n/g, '\n').trim();
     return { text: text ? text.slice(0, MAX_TEXT_CHARS) : null, unreadable: false };
-  } catch {
+  } catch (error) {
+    console.warn('[AWJ] file text extraction failed; upload remains available', {
+      kind,
+      extension: extOf(name),
+      message: error instanceof Error ? error.message : String(error),
+    });
     return { text: null, unreadable: true };
   }
+}
+
+/** Arabic explanation for an upload error while keeping the original cause in console logs. */
+export function uploadErrorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  if (/STORAGE_UPLOAD_NETWORK|failed to fetch|network/i.test(message)) return 'تعذّر الاتصال بالتخزين. تحقق من الإنترنت وحاول مجدداً.';
+  if (/HTTP_413|payload too large|file too large/i.test(message)) return 'الملف أكبر من الحد المسموح: 10MB، أو 50MB للفيديو.';
+  if (/HTTP_401|expired|invalid jwt/i.test(message)) return 'انتهت جلسة الدخول. سجّل الدخول مجدداً ثم أعد رفع الملف.';
+  if (/HTTP_403|row-level security|not authorized|forbidden/i.test(message)) return 'لا يملك حسابك صلاحية رفع هذا الملف لهذا الواجب. أعد فتح الواجب أو تواصل مع الأستاذ.';
+  if (/HTTP_415|mime type|unsupported.*type|not allowed/i.test(message)) return 'صيغة الملف غير مسموحة في التخزين. اختر PDF أو Word أو PowerPoint أو صورة أو فيديو.';
+  const status = message.match(/STORAGE_UPLOAD_HTTP_(\d{3})/)?.[1];
+  if (status) return `رفض التخزين الملف (HTTP ${status}). تحقق من حجمه وصيغته ثم أعد المحاولة.`;
+  return 'تعذّر تجهيز الملف أو رفعه. أعد المحاولة؛ سُجّل السبب التقني في وحدة تحكم المتصفح.';
 }
 
 /** Upload with progress (supabase-js has no progress events). Resolves when stored. */
@@ -128,8 +146,18 @@ export async function uploadWithProgress(path: string, file: Blob, contentType: 
     xhr.setRequestHeader('Content-Type', contentType);
     xhr.setRequestHeader('x-upsert', 'false');
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`upload ${xhr.status}`)));
-    xhr.onerror = () => reject(new Error('network'));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      let detail = '';
+      try {
+        const body = JSON.parse(xhr.responseText) as { message?: string; error?: string };
+        detail = body.message ?? body.error ?? '';
+      } catch {
+        detail = xhr.responseText.slice(0, 240);
+      }
+      reject(new Error(`STORAGE_UPLOAD_HTTP_${xhr.status}${detail ? `: ${detail}` : ''}`));
+    };
+    xhr.onerror = () => reject(new Error('STORAGE_UPLOAD_NETWORK'));
     xhr.send(file);
   });
 }
@@ -247,6 +275,7 @@ export function submitErrorMessage(message: string): { field?: string; text: str
     case 'AWJ_RESUBMIT_NOT_ALLOWED':
       return { text: 'تم تقييم عملك، ولا يمكن التسليم مرة أخرى إلا بموافقة على إعادة التسليم' };
     default:
-      return { text: 'تعذّر التسليم، حاول مرة أخرى' };
+      if (/network|failed to fetch|timeout/i.test(message)) return { text: 'انقطع الاتصال أثناء التسليم. تحقق من الإنترنت ثم أعد المحاولة.' };
+      return { text: 'رفض الخادم حفظ التسليم. أُسجل السبب التقني في وحدة تحكم المتصفح؛ أرسل الرمز للأستاذ إذا تكرر.' };
   }
 }

@@ -6,6 +6,7 @@ import {
   classify,
   compressImage,
   readText,
+  uploadErrorMessage,
   fileProblem,
   newUploadPath,
   sha256Hex,
@@ -57,19 +58,50 @@ export function useUploads(userId: string, assignmentId: string) {
         update(key, { size: file.size, stage: 'upload' });
 
         const path = newUploadPath(userId, assignmentId, original.name);
-        const [sha, read, dhash] = await Promise.all([
+        const [sha, dhash] = await Promise.all([
           sha256Hex(file),
-          readText(file, type.kind, original.name),
-          type.kind === 'image' ? dhashOf(file) : Promise.resolve(null),
-          uploadWithProgress(path, file, classify(file)?.mime ?? type.mime, (p) => update(key, { progress: p })),
+          type.kind === 'image'
+            ? dhashOf(file).catch((error) => {
+                console.warn('[AWJ] image fingerprint failed; upload continues', {
+                  message: error instanceof Error ? error.message : String(error),
+                });
+                return null;
+              })
+            : Promise.resolve(null),
         ]);
+        await uploadWithProgress(path, file, classify(file)?.mime ?? type.mime, (p) => update(key, { progress: p }));
         if (removed.current.has(key)) {
           void supabase!.storage.from(SUBMISSIONS_BUCKET).remove([path]);
           return;
         }
-        update(key, { status: 'done', progress: 1, path, sha, text: read.text, unreadable: read.unreadable, dhash });
-      } catch {
-        update(key, { status: 'error', error: 'تعذّر رفع الملف، احذفه وحاول مرة أخرى' });
+        update(key, {
+          status: 'done',
+          progress: 1,
+          path,
+          sha,
+          text: null,
+          unreadable: type.kind === 'pdf' || type.kind === 'word' ? false : undefined,
+          dhash,
+        });
+        if (type.kind === 'pdf' || type.kind === 'word') {
+          void readText(file, type.kind, original.name)
+            .then((read) => {
+              if (!removed.current.has(key)) update(key, { text: read.text, unreadable: read.unreadable });
+            })
+            .catch((error) => {
+              console.warn('[AWJ] file text extraction failed; submission is unaffected', {
+                kind: type.kind,
+                message: error instanceof Error ? error.message : String(error),
+              });
+            });
+        }
+      } catch (error) {
+        console.error('[AWJ] file upload failed', {
+          mime: type.mime,
+          size: original.size,
+          message: error instanceof Error ? error.message : String(error),
+        });
+        update(key, { status: 'error', error: uploadErrorMessage(error) });
       }
     },
     [assignmentId, update, userId],
