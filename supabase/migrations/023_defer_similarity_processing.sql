@@ -118,7 +118,7 @@ as $$
       'score', case k.kind
         when 'identical' then 100
         when 'image' then round(100 - metrics.distance * 100.0 / 64)::integer
-        else floor(k.text_score * 100)::integer
+        else floor(metrics.text_score * 100)::integer
       end,
       'file_a', fa.id,
       'file_b', fb.id,
