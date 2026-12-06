@@ -38,11 +38,10 @@ export default function TeacherHome() {
   useEffect(() => {
     if (!classes.isSuccess || !profile || !(isActive(profile) && profile.role === 'teacher')) return;
     const saved = localStorage.getItem(RADAR_CLASS_KEY);
-    if (saved && list.some((c) => c.id === saved)) return;
-    const first = list[0]?.id ?? null;
-    setPicked(first);
-    if (first) setRadarClass(first);
-    else localStorage.removeItem(RADAR_CLASS_KEY);
+    const selected = list.find((c) => c.id === saved)?.id ?? list[0]?.id ?? null;
+    setPicked(selected);
+    if (selected !== saved && selected) setRadarClass(selected);
+    else if (!selected) localStorage.removeItem(RADAR_CLASS_KEY);
   }, [classes.isSuccess, list, profile]);
   if (profile && !(isActive(profile) && profile.role === 'teacher')) return <Redirect to={homePathFor(profile)} replace />;
 

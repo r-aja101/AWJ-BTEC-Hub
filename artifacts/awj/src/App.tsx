@@ -18,6 +18,7 @@ const CoordinatorDashboard = lazy(() => import('@/pages/coordinator-dashboard'))
 const CoordinatorUsers = lazy(() => import('@/pages/coordinator'));
 const TeacherHome = lazy(() => import('@/pages/teacher-home'));
 const StudentJoin = lazy(() => import('@/pages/student-join'));
+const StudentClasses = lazy(() => import('@/pages/student-classes'));
 const TeacherClass = lazy(() => import('@/pages/teacher-class'));
 const AssignmentEditor = lazy(() => import('@/pages/assignment-editor'));
 const AssignmentPage = lazy(() => import('@/pages/assignment-view'));
@@ -131,6 +132,9 @@ function Router() {
         </Route>
         <Route path="/s/results">
           <RequireUser roles={['student']}><StudentResults /></RequireUser>
+        </Route>
+        <Route path="/s/classes">
+          <RequireUser roles={['student']}><StudentClasses /></RequireUser>
         </Route>
         <Route path="/s/scan">
           <RequireUser roles={['student']}><StudentScan /></RequireUser>

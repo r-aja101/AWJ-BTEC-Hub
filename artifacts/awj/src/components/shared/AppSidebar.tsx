@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import * as Drawer from '@radix-ui/react-dialog';
 import {
@@ -39,6 +39,7 @@ import {
   isOfficialPublished,
   isPendingMember,
   onRadarClassChange,
+  setRadarClass,
   schoolMembersKey,
   teacherClassesKey,
   teacherWorkKey,
@@ -71,11 +72,12 @@ export const useShell = () => useContext(ShellContext);
 export function AppShell({ children }: { children: ReactNode }) {
   const { profile } = useAuth();
   const [location] = useLocation();
+  const [search] = useSearch();
   const [drawer, setDrawer] = useState(false);
   const role = isActive(profile) ? profile!.role : null;
 
   // Navigating (back button, a link in the page) always closes the drawer.
-  useEffect(() => setDrawer(false), [location]);
+  useEffect(() => setDrawer(false), [location, search]);
 
   if (!role || !hasSidebar(location)) {
     return (
@@ -154,7 +156,7 @@ interface NavLinkItem {
   href: string;
   /** Scroll to this element id on the page after navigating. */
   section?: string;
-  active?: (path: string) => boolean;
+  active?: (path: string, search?: string) => boolean;
   count?: { value: number | undefined; tone?: 'red' | 'yellow' | 'primary'; label: string };
 }
 type NavEntry = NavLinkItem | { key: string; render: (onSelect?: () => void) => ReactNode };
@@ -166,12 +168,13 @@ interface NavGroup {
 function SidebarBody({ role, onSelect }: { role: UserRole; onSelect?: () => void }) {
   const { profile, school, signOut } = useAuth();
   const [location, navigate] = useLocation();
+  const [search] = useSearch();
   const groups = useNavGroups(role);
   const { collapsed, toggleGroup } = useCollapsed();
 
   function go(item: NavLinkItem) {
     onSelect?.();
-    if (location !== item.href) navigate(item.href);
+    if (`${location}${search}` !== item.href) navigate(item.href);
     if (!item.section) {
       window.scrollTo({ top: 0 });
       return;
@@ -204,7 +207,7 @@ function SidebarBody({ role, onSelect }: { role: UserRole; onSelect?: () => void
 
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {groups.map((g) => {
-          const hasActive = g.items.some((i) => !('render' in i) && i.active?.(location));
+          const hasActive = g.items.some((i) => !('render' in i) && i.active?.(location, search));
           const open = hasActive || !collapsed.has(g.title);
           return (
             <div key={g.title} className="mt-3 first:mt-0">
@@ -233,8 +236,8 @@ function SidebarBody({ role, onSelect }: { role: UserRole; onSelect?: () => void
                           type="button"
                           onClick={() => go(item)}
                           data-testid={`nav-${item.key}`}
-                          aria-current={item.active?.(location) ? 'page' : undefined}
-                          className={navItemClass(!!item.active?.(location))}
+                          aria-current={item.active?.(location, search) ? 'page' : undefined}
+                          className={navItemClass(!!item.active?.(location, search))}
                         >
                           <item.icon className="h-[18px] w-[18px] shrink-0" />
                           {item.label}
@@ -320,6 +323,16 @@ function useNavGroups(role: UserRole): NavGroup[] {
   const [picked, setPicked] = useState(() => localStorage.getItem(RADAR_CLASS_KEY));
   useEffect(() => onRadarClassChange(() => setPicked(localStorage.getItem(RADAR_CLASS_KEY))), []);
   const list = classes.data ?? [];
+  useEffect(() => {
+    if (!isTeacher || !classes.isSuccess) return;
+    const saved = localStorage.getItem(RADAR_CLASS_KEY);
+    const selected = list.find((c) => c.id === saved)?.id ?? list[0]?.id ?? null;
+    setPicked(selected);
+    if (selected !== saved) {
+      if (selected) setRadarClass(selected);
+      else localStorage.removeItem(RADAR_CLASS_KEY);
+    }
+  }, [classes.isSuccess, isTeacher, list]);
   const radarClass = list.find((c) => c.id === picked)?.id ?? list[0]?.id ?? null;
   const radar = useQuery({
     queryKey: ['radar', radarClass],
@@ -448,11 +461,11 @@ function useNavGroups(role: UserRole): NavGroup[] {
       {
         title: 'دراستي',
         items: [
-          { key: 'home', label: 'واجباتي', icon: House, href: '/s/join', active: (p) => p === '/s/join' || p.startsWith('/s/assignments') },
+        { key: 'home', label: 'واجباتي', icon: House, href: '/s/join', active: (p) => p === '/s/join' || p.startsWith('/s/assignments') },
           { key: 'scan', label: 'امسح وسلّم', icon: ScanLine, href: '/s/scan', active: exact('/s/scan') },
           { key: 'results', label: 'نتائجي', icon: Award, href: '/s/results', active: exact('/s/results') },
           { key: 'notifications', render: (onSelect) => (profile ? <NotificationBell userId={profile.id} variant="item" onNavigate={onSelect} /> : null) },
-          { key: 'classes', label: 'صفوفي', icon: Users, href: '/s/join', section: 'join-class' },
+          { key: 'classes', label: 'صفوفي', icon: Users, href: '/s/classes', active: exact('/s/classes') },
         ],
       },
     ];
@@ -463,8 +476,8 @@ function useNavGroups(role: UserRole): NavGroup[] {
       title: 'الإدارة',
       items: [
         { key: 'home', label: 'الرئيسية', icon: House, href: '/coordinator', active: exact('/coordinator') },
-        { key: 'users', label: 'المستخدمون', icon: Users, href: '/coordinator/users', section: 'users', active: exact('/coordinator/users') },
-        { key: 'pending', label: 'بانتظار الاعتماد', icon: UserCheck, href: '/coordinator/users', section: 'pending', count: { value: pending, tone: 'yellow', label: 'طلب' } },
+        { key: 'users', label: 'المستخدمون', icon: Users, href: '/coordinator/users', section: 'users', active: (p, s = '') => p === '/coordinator/users' && !new URLSearchParams(s).has('section') },
+        { key: 'pending', label: 'بانتظار الاعتماد', icon: UserCheck, href: '/coordinator/users?section=pending', section: 'pending', active: (p, s = '') => p === '/coordinator/users' && new URLSearchParams(s).get('section') === 'pending', count: { value: pending, tone: 'yellow', label: 'طلب' } },
       ],
     },
     {
@@ -485,7 +498,7 @@ function useNavGroups(role: UserRole): NavGroup[] {
     },
     {
       title: 'الإعداد',
-      items: [{ key: 'school', label: 'بيانات المدرسة وكودها', icon: Building2, href: '/coordinator/users', section: 'school-code' }],
+        items: [{ key: 'school', label: 'بيانات المدرسة وكودها', icon: Building2, href: '/coordinator/users?section=school-code', section: 'school-code', active: (p, s = '') => p === '/coordinator/users' && new URLSearchParams(s).get('section') === 'school-code' }],
     },
   ];
 }

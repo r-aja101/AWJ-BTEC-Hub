@@ -19,6 +19,12 @@ const LISTS: { tone: StatusTone; label: string }[] = [
 ];
 const PREVIEW = 6;
 
+function isForbiddenRecent(error: unknown) {
+  if (!error || typeof error !== 'object') return String(error ?? '').includes('AWJ_FORBIDDEN');
+  const detail = error as { code?: unknown; details?: unknown; hint?: unknown; message?: unknown };
+  return [detail.code, detail.details, detail.hint, detail.message].some((value) => String(value ?? '').includes('AWJ_FORBIDDEN'));
+}
+
 /** Class radar: who needs the teacher now (rules live in the DB function class_radar). */
 export function ClassRadar({ classId }: { classId: string }) {
   const [recentForbidden, setRecentForbidden] = useState(false);
@@ -28,12 +34,13 @@ export function ClassRadar({ classId }: { classId: string }) {
     queryFn: () => fetchRecent(classId),
     retry: false,
     retryOnMount: false,
+    refetchOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     enabled: !recentForbidden,
   });
   useEffect(() => {
-    if (String((recent.error as { message?: unknown } | null)?.message ?? '').includes('AWJ_FORBIDDEN')) {
+    if (isForbiddenRecent(recent.error)) {
       setRecentForbidden(true);
     } else if (recent.isSuccess) {
       setRecentForbidden(false);
@@ -93,6 +100,7 @@ export function RadarView({
   onAction?: (a: RadarAction) => void;
 }) {
   const rows = radar.rows;
+  const recentForbidden = isForbiddenRecent(recentError);
   const byTone = (t: StatusTone) => rows.filter((r) => r.color === t);
   const pending = rows.filter((r) => r.color === 'none').length;
   const assignments = radar.assignments;
@@ -204,11 +212,11 @@ export function RadarView({
               {recentError ? (
                 <div role="alert" className="mt-3 rounded-xl border border-status-red-border bg-status-red/5 p-3 text-sm text-status-red">
                   <p>
-                    {String((recentError as { message?: unknown })?.message ?? '').includes('AWJ_FORBIDDEN')
+                    {recentForbidden
                       ? 'لا تملك صلاحية عرض تسليمات هذا الصف. اختر صفاً تدرّسه.'
                       : 'تعذّر تحميل آخر التسليمات.'}
                   </p>
-                  {onRetryRecent && (
+                  {onRetryRecent && !recentForbidden && (
                     <button type="button" onClick={onRetryRecent} className="mt-2 underline">
                       أعد المحاولة
                     </button>
