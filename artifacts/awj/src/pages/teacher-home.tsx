@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ClassRadar } from '@/components/radar/ClassRadar';
+import { Tour, TEACHER_TOUR } from '@/components/shared/Tour';
+import { fetchRadar } from '@/lib/radar';
 import { Link, Redirect, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Plus, Users, X } from 'lucide-react';
@@ -14,7 +16,7 @@ import { homePathFor, isActive } from '@/lib/auth';
 import type { ClassRow } from '@/lib/classes';
 import { RADAR_CLASS_KEY, fetchTeacherClasses, setRadarClass, teacherClassesKey } from '@/lib/nav-data';
 
-/** Teacher home (/t): class radar on top, then "صفوفي" + create a class. */
+/** Teacher home (/t): "من يحتاجك الآن" (class radar) on top, then "صفوفي" + create a class. */
 export default function TeacherHome() {
   const { profile, refreshProfile } = useAuth();
   const [creating, setCreating] = useState(false);
@@ -37,6 +39,9 @@ export default function TeacherHome() {
   const list = classes.data ?? [];
   const showForm = creating || (classes.isSuccess && list.length === 0);
   const radarClass = list.find((c) => c.id === picked)?.id ?? list[0]?.id ?? null;
+  // same query as the radar: when work waits for grading, "ابدأ التصحيح" is the main action
+  const radar = useQuery({ queryKey: ['radar', radarClass], enabled: !!radarClass, queryFn: () => fetchRadar(radarClass!), refetchInterval: 30_000 });
+  const waiting = (radar.data?.assignments ?? []).some((a) => a.waiting_grade > 0);
   function pick(id: string) {
     setPicked(id);
     setRadarClass(id);
@@ -47,55 +52,54 @@ export default function TeacherHome() {
       <AppHeader />
       <section className="mt-12 flex flex-wrap items-end justify-between gap-4 animate-rise">
         <div>
-          <h1 data-testid="text-welcome" className="font-display text-3xl font-bold">
+          <p data-testid="text-welcome" className="text-sm text-muted-foreground">
             أهلاً، {profile?.full_name.split(' ')[0]}
-          </h1>
+          </p>
+          <h1 data-testid="text-page-title" className="mt-1 font-display text-3xl font-bold">من يحتاجك الآن</h1>
           {list.length > 1 ? (
-            <select
-              value={radarClass ?? ''}
-              onChange={(e) => pick(e.target.value)}
-              aria-label="الصف"
-              data-testid="select-radar-class"
-              className="mt-2 h-11 rounded-xl border border-border bg-card px-3 text-sm font-medium outline-none focus:border-primary"
-            >
-              {list.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
+            <label className="mt-2 inline-flex items-center gap-2 text-sm text-muted-foreground">
+              الصف:
+              <select
+                value={radarClass ?? ''}
+                onChange={(e) => pick(e.target.value)}
+                data-testid="select-radar-class"
+                className="h-11 rounded-xl border border-border bg-card px-3 text-sm font-medium text-foreground outline-none focus:border-primary"
+              >
+                {list.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </label>
           ) : (
-            list[0] && <p className="mt-1 text-muted-foreground">{list[0].name}</p>
+            list[0] && <p className="mt-1 text-muted-foreground">الصف: {list[0].name}</p>
           )}
         </div>
-        {!showForm && (
-          <div className="flex flex-wrap gap-2">
-          {list.length > 0 && <NewWorkButton classes={list} classId={radarClass} />}
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            data-testid="button-new-class"
-            className={btn({ variant: 'outline', size: 'lg' })}
-          >
-            <Plus className="h-4 w-4" />
-            صف جديد
-          </button>
-          </div>
-        )}
+        {list.length > 0 && <NewWorkButton classes={list} classId={radarClass} variant={waiting ? 'outline' : 'primary'} />}
       </section>
 
       {classes.isError && <ErrorState className="mt-8" onRetry={() => void classes.refetch()} />}
-      {showForm && (
+      {showForm && list.length === 0 && (
         <>
-          {list.length === 0 && (
-            <EmptyState className="mt-8" icon="🏫" title="ابدأ بإنشاء صفك الأول" hint="بعدها شارك كود الصف مع طلابك لينضموا، ثم أنشئ أول واجب أو نشاط صفي." data-testid="empty-classes" />
-          )}
-          <NewClassForm canCancel={list.length > 0} onCancel={() => setCreating(false)} />
+          <EmptyState className="mt-8" icon="🏫" title="لا صفوف بعد. أنشئ صفك الأول." hint="بعدها شارك كود الصف مع طلابك لينضموا، ثم أنشئ أول واجب." data-testid="empty-classes" />
+          <NewClassForm canCancel={false} onCancel={() => setCreating(false)} />
         </>
       )}
 
       {radarClass && <ClassRadar key={radarClass} classId={radarClass} />}
 
       {classes.isLoading && <LoadingBlock rows={2} className="mt-8 sm:grid-cols-2" height="h-32" />}
-      {list.length > 0 && <h2 id="my-classes" className="mt-12 scroll-mt-6 font-display text-xl font-semibold">صفوفي</h2>}
+      {list.length > 0 && (
+        <div className="mt-12 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="my-classes" className="scroll-mt-6 font-display text-xl font-semibold">صفوفي</h2>
+          {!creating && (
+            <button type="button" onClick={() => setCreating(true)} data-testid="button-new-class" className={btn({ variant: 'outline', size: 'sm' })}>
+              <Plus className="h-4 w-4" />
+              أنشئ صفاً
+            </button>
+          )}
+        </div>
+      )}
+      {creating && list.length > 0 && <NewClassForm canCancel onCancel={() => setCreating(false)} />}
       <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((c) => (
           <Link
@@ -121,6 +125,7 @@ export default function TeacherHome() {
           </Link>
         ))}
       </section>
+      <Tour id="teacher" steps={TEACHER_TOUR} ready={classes.isSuccess} />
     </PageShell>
   );
 }

@@ -34,7 +34,7 @@ export function ExportTools({ assignmentId, only }: { assignmentId: string; only
       {only !== 'sample' && (
         <button type="button" onClick={excel} disabled={busy} data-testid="button-export-excel" className={toolBtn}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          📥 تصدير Excel
+          📥 نزّل العلامات (Excel)
         </button>
       )}
       {only !== 'excel' && (

@@ -10,6 +10,7 @@ import { ROLE_LABELS, displayLoginId, type UserRole } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { fetchSchoolMembers, isPendingMember, schoolMembersKey, type SchoolMember } from '@/lib/nav-data';
 import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
+import { Tour, COORDINATOR_TOUR } from '@/components/shared/Tour';
 
 type Member = SchoolMember;
 type Action =
@@ -235,6 +236,7 @@ export default function CoordinatorHome() {
           )}
         </ul>
       </section>
+      <Tour id="coordinator" steps={COORDINATOR_TOUR} ready={members.isSuccess} />
     </PageShell>
   );
 }

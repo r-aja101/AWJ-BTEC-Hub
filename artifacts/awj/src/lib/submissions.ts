@@ -213,9 +213,9 @@ export function studentStatus(
   latest: { version: number; is_late: boolean } | undefined,
   now = Date.now(),
 ): { tone: StatusTone; label: string } {
-  if (latest) return latest.is_late ? { tone: 'yellow', label: `متأخر (v${latest.version})` } : { tone: 'green', label: `سُلِّم (v${latest.version})` };
-  if (new Date(dueAt).getTime() > now) return { tone: 'red', label: 'لازم تسلّم' };
-  return allowLate ? { tone: 'yellow', label: 'متأخر' } : { tone: 'red', label: 'لم تسلّم' };
+  if (latest) return latest.is_late ? { tone: 'yellow', label: 'سلّمت متأخراً' } : { tone: 'green', label: 'سلّمت' };
+  if (new Date(dueAt).getTime() > now) return { tone: 'red', label: 'سلّم قبل الموعد' };
+  return allowLate ? { tone: 'yellow', label: 'سلّم الآن (متأخر)' } : { tone: 'red', label: 'لم تسلّم' };
 }
 
 /** Arabic message for submit_assignment errors. */

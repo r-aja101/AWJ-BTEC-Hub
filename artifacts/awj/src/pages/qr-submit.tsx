@@ -163,8 +163,8 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
     return (
       <div className="my-auto py-12 text-center animate-rise" data-testid="qr-success">
         <CheckCircle2 className="mx-auto h-16 w-16 text-status-green" />
-        <p className="mt-4 font-display text-2xl font-bold">✅ وصل للأستاذ — النسخة <span className="num">{done.version}</span></p>
-        {!isActivity && <p className="mt-2 text-muted-foreground">Task {done.task_letter}{current?.title ? ` · ${current.title}` : ''}</p>}
+        <p className="mt-4 font-display text-2xl font-bold" data-version={done.version}>✓ وصل للأستاذ</p>
+        {!isActivity && <p className="mt-2 text-muted-foreground">المهمة {done.task_letter}{current?.title ? ` · ${current.title}` : ''}</p>}
         {done.is_late && <p className="mt-2 text-sm text-status-yellow">سُلّم متأخراً</p>}
         {!isActivity && <AnswerNow assignmentId={info.assignment_id} onSaved={(version) => setDone({ ...done, version })} />}
         <Link href={`/s/assignments/${info.assignment_id}`} data-testid="link-open-assignment" className="mt-8 inline-block text-sm text-primary hover:underline">
@@ -196,11 +196,11 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
       {/* task choice: preselected by a task QR, big letters for an assignment QR; none for a class activity */}
       {isActivity ? null : info.task_id ? (
         <div className="mt-5 rounded-2xl border border-primary/50 bg-primary/10 px-4 py-3 font-display text-lg font-semibold" data-testid="text-qr-task">
-          Task {current?.letter}{current?.title ? <span dir="auto" className="font-normal text-muted-foreground"> · {current.title}</span> : null}
+          المهمة {current?.letter}{current?.title ? <span dir="auto" className="font-normal text-muted-foreground"> · {current.title}</span> : null}
         </div>
       ) : (
         <div className="mt-5">
-          <div className="mb-2 text-sm text-muted-foreground">اختر المهمة</div>
+          <div className="mb-2 text-sm text-muted-foreground">اختر المهمة التي تصوّرها</div>
           <div className="grid grid-cols-3 gap-2">
             {info.tasks.map((t) => (
               <button
@@ -213,7 +213,8 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
                   task === t.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:border-primary/60',
                 )}
               >
-                {t.letter}
+                <span className="block">{t.letter}</span>
+                {t.title && <span dir="auto" className="block truncate px-1 text-xs font-normal opacity-80">{t.title}</span>}
               </button>
             ))}
           </div>
@@ -283,7 +284,7 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
             />
           )}
           {!isActivity && current && current.files > 0 && (
-            <p className="mt-3 text-xs text-muted-foreground">تحل محل صور Task {current.letter} السابقة، وتبقى ملفات المهام الأخرى كما هي.</p>
+            <p className="mt-3 text-xs text-muted-foreground">تحل محل صور المهمة {current.letter} السابقة، وتبقى ملفات المهام الأخرى كما هي.</p>
           )}
           {error && <p className="mt-3 rounded-xl border border-status-red-border bg-status-red-soft px-3 py-2 text-sm" data-testid="qr-submit-error">{error}</p>}
           <div className="sticky bottom-0 mt-auto bg-background pb-2 pt-4">

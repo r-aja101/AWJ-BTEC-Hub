@@ -86,6 +86,7 @@ function Editor({ initialBody, extras, grade, result, alreadySent, unmarked, onS
           ))}
         </div>
       )}
+      <p className="-mb-2 text-xs text-muted-foreground">يصل للطالب فوراً مع تنبيه، ويرى أحكامك على كل معيار.</p>
       <DeclarationCheck text={TEACHER_DECLARATION} checked={declared} onChange={setDeclared} testId="check-teacher-declaration" />
       <button
         type="button"
@@ -95,7 +96,7 @@ function Editor({ initialBody, extras, grade, result, alreadySent, unmarked, onS
         className={btn({ size: 'lg' })}
       >
         <Send className="h-4 w-4" />
-        {busy ? 'جارٍ الإرسال…' : 'أرسل'}
+        {busy ? 'جارٍ الإرسال…' : 'أرسل الفيدباك'}
       </button>
       <AlertDialog open={warn} onOpenChange={setWarn}>
         <AlertDialogContent dir="rtl">

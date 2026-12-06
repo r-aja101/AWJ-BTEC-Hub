@@ -1,5 +1,6 @@
 import { STATUS_CLASSES, StatusBadge } from '@/components/shared';
 import { GradeLetter } from './GradeLetter';
+import { InfoTip } from '@/components/shared/InfoTip';
 import { GRADE_LABEL, RESULT_LABEL, RESULT_TONE, VERDICT_LABEL, VERDICT_TONE, type MyResult } from '@/lib/grading';
 import { formatShort } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
@@ -18,8 +19,10 @@ export function MyResultCard({ r }: { r: MyResult }) {
         <GradeLetter grade={r.grade} />
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-lg font-bold">نتيجتي</h2>
-          <div className="text-xs text-muted-foreground">
-            {GRADE_LABEL[r.grade]} · <span dir="ltr">v{r.version}</span> · {formatShort(r.sent_at)}
+          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">{GRADE_LABEL[r.grade]}</span>
+            <InfoTip term="grades" label="التقدير" />
+            <span>· وصلت {formatShort(r.sent_at)}</span>
           </div>
         </div>
         <StatusBadge tone={RESULT_TONE[r.result]} label={RESULT_LABEL[r.result]} data-testid="badge-result" />

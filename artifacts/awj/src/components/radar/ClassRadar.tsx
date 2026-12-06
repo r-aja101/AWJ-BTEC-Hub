@@ -8,7 +8,9 @@ import { fetchRadar, fetchRecent, reasonText, rowKey, worstPerOwner, type Radar,
 import { formatShort } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import { RadarDialogs, type RadarAction } from './RadarDialogs';
-import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
+import { EmptyState, ErrorState, LoadingBlock, Panel, btn } from '@/components/shared/kit';
+import { InfoTip } from '@/components/shared/InfoTip';
+import { MoreToggle } from '@/components/shared/MoreToggle';
 
 const LISTS: { tone: StatusTone; label: string }[] = [
   { tone: 'red', label: 'يحتاجونك' },
@@ -55,17 +57,38 @@ export function RadarView({ radar, recent, now, onAction }: { radar: Radar; rece
   const pending = rows.filter((r) => r.color === 'none').length;
   const assignments = radar.assignments;
   const owners = worstPerOwner(rows);
+  // the page's main action: the assignment with the most submissions waiting for grading
+  const top = [...assignments].sort((x, y) => y.waiting_grade - x.waiting_grade)[0];
 
   return (
     <>
-      <section className="mt-8 grid grid-cols-3 gap-2 sm:gap-3 animate-rise">
+      {onAction && top && top.waiting_grade > 0 && (
+        <Panel as="div" tone="primary" className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center animate-rise" data-testid="card-next-grading">
+          <div className="min-w-0 flex-1">
+            <div className="font-display text-lg font-semibold">
+              ينتظرون تصحيحك: <span className="num text-primary">{top.waiting_grade}</span>
+            </div>
+            <div dir="auto" className="truncate text-sm text-muted-foreground">{top.title}</div>
+          </div>
+          <Link href={`/t/assignments/${top.id}/grade`} data-tour="start-grading" data-testid="button-start-grading-top" className={btn({ size: 'lg' })}>
+            ابدأ التصحيح
+          </Link>
+        </Panel>
+      )}
+      <section data-tour="radar" className="mt-8 grid grid-cols-3 gap-2 sm:gap-3 animate-rise">
         {LISTS.map((l) => (
           <BigStat key={l.tone} value={owners[l.tone]} label={l.label} tone={l.tone} testId={`radar-${l.tone}`} className="p-4 sm:p-7" />
         ))}
       </section>
 
       {assignments.length === 0 ? (
-        <EmptyState className="mt-6" icon="📋" title="لا يوجد واجب حالي في هذا الصف." hint="عندما تنشر واجباً يرتّب الرادار طلابك هنا حسب من يحتاجك أولاً." data-testid="empty-radar" />
+        <EmptyState
+          className="mt-6"
+          icon="📋"
+          title="لا يوجد واجب حالي في هذا الصف."
+          hint="عندما تنشر واجباً يرتّب الرادار طلابك هنا حسب من يحتاجك أولاً. ابدأ بزر «أنشئ واجباً» في الأعلى."
+          data-testid="empty-radar"
+        />
       ) : (
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
           <div className="flex flex-col gap-5 lg:col-span-2">
@@ -180,6 +203,7 @@ function RadarList({ tone, label, rows, now, onAction }: { tone: StatusTone; lab
         <span className={cn('h-2.5 w-2.5 rounded-full', c.bg)} />
         {label}
         <span className="num text-sm font-normal text-muted-foreground">({rows.length})</span>
+        {(tone === 'red' || tone === 'yellow' || tone === 'green') && <InfoTip term={tone} label={label} />}
       </h2>
       {rows.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">لا أحد هنا.</p>
@@ -199,14 +223,18 @@ function RadarList({ tone, label, rows, now, onAction }: { tone: StatusTone; lab
                 </div>
                 <div dir="auto" className="truncate text-xs text-muted-foreground">{r.title}</div>
               </div>
-              {onAction && <div className="flex shrink-0 gap-1.5">
-                {tone !== 'green' && (
+              {onAction && <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                {tone !== 'green' ? (
                   <>
                     <ActionButton icon={<Bell className="h-4 w-4" />} label="ذكّره" testId={`button-remind-${rowKey(r)}`} onClick={() => onAction({ kind: 'remind', row: r })} />
-                    <ActionButton icon={<CalendarClock className="h-4 w-4" />} label="مدّد" testId={`button-extend-${rowKey(r)}`} onClick={() => onAction({ kind: 'extend', row: r })} />
+                    <MoreToggle icon label="خيارات أخرى" testId={`button-more-${rowKey(r)}`} panelClassName="justify-end">
+                      <ActionButton icon={<CalendarClock className="h-4 w-4" />} label="مدّد" testId={`button-extend-${rowKey(r)}`} onClick={() => onAction({ kind: 'extend', row: r })} />
+                      <ActionButton icon={<HelpCircle className="h-4 w-4" />} label="اسأله" testId={`button-ask-${rowKey(r)}`} onClick={() => onAction({ kind: 'ask', row: r })} />
+                    </MoreToggle>
                   </>
+                ) : (
+                  <ActionButton icon={<HelpCircle className="h-4 w-4" />} label="اسأله" testId={`button-ask-${rowKey(r)}`} onClick={() => onAction({ kind: 'ask', row: r })} />
                 )}
-                <ActionButton icon={<HelpCircle className="h-4 w-4" />} label="اسأله" testId={`button-ask-${rowKey(r)}`} onClick={() => onAction({ kind: 'ask', row: r })} />
                 {r.reason === 'similar' && r.similar && (
                   <Link
                     href={`/t/assignments/${r.assignment_id}/similarity?pair=${r.similar.pair}`}

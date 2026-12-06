@@ -37,6 +37,7 @@ import {
 } from '@/lib/grading';
 import { cn } from '@/lib/utils';
 import { EmptyState, ErrorState, LoadingBlock, Tag, btn } from '@/components/shared/kit';
+import { InfoTip } from '@/components/shared/InfoTip';
 
 /** First unsent submission after the current one (wrapping), never the current one. */
 function nextUnsent(items: OverviewItem[], current: string | undefined) {
@@ -90,10 +91,11 @@ export default function GradePage() {
             <ArrowRight className="h-4 w-4" />
             صفحة الواجب
           </Link>
+          <h1 data-testid="text-page-title" className="mt-2 font-display text-2xl font-bold sm:text-3xl">صحّح التسليمات</h1>
           {a ? (
-            <h1 dir="auto" data-testid="text-assignment-title" className="mt-2 truncate font-display text-2xl font-bold sm:text-3xl">{a.title}</h1>
+            <p dir="auto" data-testid="text-assignment-title" className="mt-1 truncate text-muted-foreground">{a.title}</p>
           ) : (
-            <div className="mt-2 h-8 w-56 animate-pulse rounded-lg bg-card" />
+            <div className="mt-1 h-6 w-56 animate-pulse rounded-lg bg-card" />
           )}
         </div>
         {overview.isSuccess && (
@@ -235,7 +237,8 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
       const out = await sendFeedback(sub, body, Object.fromEntries(extras.map((x) => [x.id, x.text])));
       setComposing(false);
       setSentNow(RESULT_LABEL[out[0]?.result ?? result]);
-      toast({ title: 'أُرسل الفيدباك' });
+      const names = data.recipients.map((r) => r.name);
+      toast({ title: `✓ وصل الفيدباك لـ ${names.length > 2 ? `${names.length} طلاب` : names.join(' و') || item.name}` });
       void queryClient.invalidateQueries({ queryKey: ['grading-overview', a.id] });
       void queryClient.invalidateQueries({ queryKey: ['grading', sub] });
       void queryClient.invalidateQueries({ queryKey: ['radar'] });
@@ -251,7 +254,10 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
   return (
     <>
       <div className="mt-6 flex flex-wrap items-center gap-4 rounded-2xl border border-card-border bg-card p-4 animate-rise">
-        <GradeLetter grade={grade} />
+        <div className="flex items-center gap-1">
+          <GradeLetter grade={grade} />
+          <InfoTip term="grades" label="التقدير" />
+        </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <div data-testid="text-owner-name" dir="auto" className="truncate font-display text-xl font-bold">{item.name}</div>
@@ -281,6 +287,10 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
           <WorkPanel a={a} s={submission} isGroup={isGroup} />
         </section>
         <section aria-label="المعايير" className="flex flex-col gap-6 rounded-2xl border border-card-border bg-card p-4 sm:p-5">
+          <p className="-mb-3 flex items-center gap-1 text-sm text-muted-foreground">
+            احكم على كل معيار: ✅ تحقق · ⚠️ ناقص · ❌ لم يتحقق
+            <InfoTip term="verdicts" label="الأحكام" />
+          </p>
           <CriteriaPanel tasks={a.tasks} marks={marks} recipients={data.recipients} isGroup={isGroup} onMark={onMark} onNote={onNote} review={review} />
           <CommentBank bank={bank} selected={comments} onChange={(n) => void onComments(n)} />
           {sent && <ResubmitBox data={data} onRequest={() => requestResubmission(sub)} onDone={() => void queryClient.invalidateQueries({ queryKey: ['grading', sub] })} onError={fail} />}
@@ -299,20 +309,18 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
             onClick={() => setComposing(true)}
             disabled={markedCount === 0}
             data-testid="button-write-feedback"
-            className={cn(btn({ size: 'lg' }), 'flex-1 sm:flex-none')}
+            className={cn(btn({ variant: sent ? 'outline' : 'primary', size: 'lg' }), 'flex-1 sm:flex-none')}
           >
             <PenLine className="h-4 w-4" />
             اكتب الفيدباك
           </button>
+          {markedCount === 0 && <span className="hidden text-xs text-muted-foreground sm:inline" data-testid="text-mark-first">احكم على معيار واحد على الأقل</span>}
           <button
             type="button"
             onClick={onNext}
             disabled={!nextId}
             data-testid="button-next"
-            className={cn(
-              'inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border px-5 font-semibold transition-colors disabled:opacity-40 sm:flex-none',
-              sent ? 'border-primary text-primary hover:bg-primary/10' : 'border-border hover:border-primary/60',
-            )}
+            className={cn(btn({ variant: sent ? 'primary' : 'outline', size: 'lg' }), 'flex-1 sm:flex-none')}
           >
             {nextId ? 'التالي' : 'لا يوجد غير مصحّح'}
             {nextId && <ArrowLeft className="h-4 w-4" />}

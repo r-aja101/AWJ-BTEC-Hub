@@ -81,7 +81,7 @@ export default function StudentAssignment() {
   return (
     <PageShell width="default">
       <AppHeader />
-      <div className="mx-auto max-w-3xl pb-56">
+      <div className="mx-auto max-w-3xl pb-44">
         <div className="mt-10 animate-rise">
           <Link href="/s/join" data-testid="link-back" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
             <ArrowRight className="h-4 w-4" />
@@ -243,7 +243,7 @@ function Workspace({
     setDeclared(false);
     setComposing(false);
     uploads.reset();
-    toast({ title: `تم التسليم — النسخة ${version}` });
+    toast({ title: '✓ وصل للأستاذ' });
     await queryClient.invalidateQueries({ queryKey: ['submissions', a.id] });
     void queryClient.invalidateQueries({ queryKey: ['student-latest'] });
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -256,7 +256,7 @@ function Workspace({
       {justSubmitted && (
         <section data-testid="card-submit-success" className="flex items-center gap-3 rounded-2xl border border-status-green-border bg-status-green-soft p-4 animate-rise">
           <CheckCircle2 className="h-6 w-6 shrink-0 text-status-green" />
-          <span className="font-display text-lg font-semibold">تم التسليم — النسخة {justSubmitted}</span>
+          <span className="font-display text-lg font-semibold" data-version={justSubmitted}>✓ وصل للأستاذ</span>
         </section>
       )}
 
@@ -314,7 +314,7 @@ function Workspace({
         <section data-testid="card-latest" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-card-border bg-card p-4">
           <div className="text-sm">
             <div className="font-display text-base font-semibold">
-              ما سلّمته <span dir="ltr" className="text-primary">v{latest.version}</span>
+              ما سلّمته
               {latest.is_late && <span className="ms-2 text-xs font-medium text-status-yellow">متأخر</span>}
             </div>
             <div className="mt-0.5 text-muted-foreground">
@@ -420,7 +420,7 @@ function Workspace({
             {errors.form && (
               <p data-error="true" data-testid="error-submit" className="mb-2 text-center text-sm text-status-red">{errors.form}</p>
             )}
-            <DeclarationCheck text={STUDENT_DECLARATION} checked={declared} onChange={setDeclared} className="mb-2 py-2 text-xs sm:text-sm" testId="check-student-declaration" />
+            <DeclarationCheck compact text={STUDENT_DECLARATION} checked={declared} onChange={setDeclared} className="mb-2 py-2" testId="check-student-declaration" />
             <div className="flex gap-3">
               {latest && (
                 <button
@@ -443,7 +443,7 @@ function Workspace({
                 className={cn(btn({ size: 'xl' }), 'flex-1 font-bold')}
               >
                 {busy && <span className="h-5 w-5 animate-spin rounded-full border-2 border-current/40 border-t-current" />}
-                سلّم
+                سلّم الواجب
               </button>
             </div>
           </div>

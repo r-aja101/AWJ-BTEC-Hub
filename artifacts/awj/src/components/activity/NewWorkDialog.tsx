@@ -14,10 +14,12 @@ interface ClassOption {
 }
 
 /** "+ جديد": one question — 📋 مهمة رسمية (the assignment editor) or ⚡ نشاط صفي (quick form). */
-export function NewWorkButton({ classes, classId, size = 'lg', renderTrigger }: {
+export function NewWorkButton({ classes, classId, size = 'lg', variant = 'primary', renderTrigger }: {
   classes: ClassOption[];
   classId: string | null;
   size?: 'lg' | 'md';
+  /** outline when another action is the page's main one */
+  variant?: 'primary' | 'outline';
   /** Custom trigger (e.g. the sidebar item); default is the purple "+ جديد" button. */
   renderTrigger?: (open: () => void) => ReactNode;
 }) {
@@ -37,12 +39,13 @@ export function NewWorkButton({ classes, classId, size = 'lg', renderTrigger }: 
         onClick={() => setOpen(true)}
         data-testid="button-new-work"
         className={cn(
-          'inline-flex items-center gap-2 rounded-xl bg-primary font-semibold text-primary-foreground transition-opacity hover:opacity-90',
+          'inline-flex items-center gap-2 rounded-xl font-semibold transition-opacity hover:opacity-90',
+          variant === 'primary' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card/40 text-foreground hover:border-primary/60',
           size === 'lg' ? 'h-12 px-5' : 'h-11 px-4 text-sm',
         )}
       >
         <Plus className="h-4 w-4" />
-        جديد
+        أنشئ واجباً
       </button>}
       <Dialog open={open} onOpenChange={toggle}>
         <DialogContent className="max-w-md">
