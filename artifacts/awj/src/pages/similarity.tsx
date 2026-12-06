@@ -74,7 +74,7 @@ export default function SimilarityPage() {
       ) : list.data?.failed_count > 0 && pairs.length === 0 ? (
         <EmptyState className="mt-8" icon="⚠️" title="تعذّر الفحص" hint="أعد الفحص من صفحة الواجب." data-testid="empty-similarity-failed" />
       ) : list.data?.pending_count > 0 && pairs.length === 0 ? (
-        <EmptyState className="mt-8" icon="⏳" title="جارٍ فحص التسليمات" hint="ستظهر النتائج بعد اكتمال الفحص." data-testid="empty-similarity-pending" />
+        <EmptyState className="mt-8" icon="⏳" title="لم يُفحص بعد" hint="ستظهر النتيجة بعد اكتمال فحص التسليمات." data-testid="empty-similarity-pending" />
       ) : pairs.length === 0 ? (
         <EmptyState className="mt-8" icon="✅" title="لا يوجد تشابه بين التسليمات." hint="تُقارن كل نسخة جديدة تلقائياً مع تسليمات زملائه." data-testid="empty-similarity" />
       ) : (
@@ -83,7 +83,7 @@ export default function SimilarityPage() {
             <p role="status" className="rounded-xl border border-status-yellow-border bg-status-yellow-soft p-3 text-sm text-status-yellow lg:col-span-2">
               {list.data.failed_count > 0
                 ? `تعذّر الفحص في ${list.data.failed_count} تسليمات.`
-                : `جارٍ فحص ${list.data.pending_count} تسليمات.`}
+                : `لم يُفحص بعد ${list.data.pending_count} تسليمات.`}
             </p>
           )}
           <ul className="flex flex-col gap-2" data-testid="list-pairs">
@@ -173,10 +173,13 @@ function PairView({ pair }: { pair: SimPair }) {
           const t = texts.data?.find((x) => x.file_a === m.file_a.id && x.file_b === m.file_b.id);
           return (
             <div key={i} data-testid={`match-${i}`}>
-              <p className="mb-2 text-sm font-medium">
-                المهمة {m.file_a.task}{m.file_b.task !== m.file_a.task ? ` ↔ ${m.file_b.task}` : ''} · {KIND_LABEL[m.kind]} {m.score}%
-                {m.file_identical && <span className="ms-2 text-status-red">ملف مطابق</span>}
-              </p>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <span className="rounded-md bg-primary/15 px-2 py-1 text-sm font-semibold text-primary">{m.score}% تشابه</span>
+                <span className="text-sm font-medium">
+                  المهمة {m.file_a.task}{m.file_b.task !== m.file_a.task ? ` ↔ ${m.file_b.task}` : ''} · {KIND_LABEL[m.kind]}
+                </span>
+                {m.file_identical && <span className="text-sm text-status-red">ملف مطابق</span>}
+              </div>
               {m.kind === 'text' && t?.text_a && t.text_b ? (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <Highlighted text={t.text_a} other={t.text_b} />
@@ -222,7 +225,7 @@ function Highlighted({ text, other }: { text: string; other: string }) {
   const segs = sharedSegments(text, other);
   return (
     <div dir="auto" className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-xl border border-border bg-background p-3 text-sm leading-7">
-      {segs.map((s, i) => (s.shared ? <mark key={i} className="rounded bg-status-red/25 text-foreground">{s.text}</mark> : <span key={i}>{s.text}</span>))}
+      {segs.map((s, i) => (s.shared ? <mark key={i} className="rounded bg-primary/25 text-foreground ring-1 ring-primary/40">{s.text}</mark> : <span key={i}>{s.text}</span>))}
     </div>
   );
 }

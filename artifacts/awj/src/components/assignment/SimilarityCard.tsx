@@ -88,7 +88,7 @@ export function SimilarityCard({
       {q.isLoading && <p className="mt-3 text-sm text-muted-foreground">جارٍ تحميل نتائج الفحص…</p>}
       {q.isError && <p role="alert" className="mt-3 text-sm text-status-red">تعذّر الفحص؛ أعد المحاولة.</p>}
       {!q.isError && q.data?.pending_count > 0 && (
-        <p className="mt-3 text-sm text-muted-foreground">جارٍ فحص {q.data.pending_count} تسليمات.</p>
+        <p className="mt-3 text-sm text-muted-foreground">لم يُفحص بعد {q.data.pending_count} تسليمات.</p>
       )}
       {!q.isError && q.data?.failed_count > 0 && (
         <p role="alert" className="mt-3 text-sm text-status-red">تعذّر الفحص في {q.data.failed_count} تسليمات. استخدم «إعادة الفحص».</p>
