@@ -15,6 +15,7 @@ import {
   validate,
   type EditorState,
   type Errors,
+  type Payload,
 } from '@/components/assignment/editor-state';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/hooks/use-toast';
@@ -29,6 +30,40 @@ type TeacherClass = { id: string; name: string; groups: { count: number }[] };
 
 const inputCls =
   'h-12 w-full rounded-xl border bg-card px-4 text-base outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary focus:ring-2 focus:ring-primary/25';
+
+function sameJson(a: unknown, b: unknown) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function matchesSavedPayload(saved: AssignmentFull, payload: Payload, classId: string, file: EditorState['file']) {
+  const actual = sortAssignment(saved);
+  const expectedTasks = payload.tasks.map((task) => ({
+    letter: task.letter,
+    title: task.title,
+    criteria: task.criteria.map(({ level, code, description, verb }) => ({ level, code, description, verb })),
+  }));
+  const savedTasks = actual.tasks.map((task) => ({
+    letter: task.letter,
+    title: task.title,
+    criteria: task.criteria.map(({ level, code, description, verb }) => ({ level, code, description, verb })),
+  }));
+  const expectedChecklist = payload.checklist.map(({ kind, value, text }) => ({ kind, value, ...(kind === 'confirm' ? { text } : {}) }));
+  const savedChecklist = actual.checklist_items.map(({ kind, value, text }) => ({ kind, value, ...(kind === 'confirm' ? { text } : {}) }));
+  const sameDue = payload.due_at === null
+    ? actual.due_at === null
+    : actual.due_at !== null && Date.parse(actual.due_at) === Date.parse(payload.due_at);
+
+  return actual.class_id === classId
+    && actual.title === payload.title
+    && sameDue
+    && actual.allow_late === payload.allow_late
+    && actual.submission_mode === payload.submission_mode
+    && actual.file_path === (file?.path ?? null)
+    && actual.file_name === (file?.name ?? null)
+    && sameJson(savedTasks, expectedTasks)
+    && sameJson(actual.understanding_questions.map((question) => question.question), payload.questions)
+    && sameJson(savedChecklist, expectedChecklist);
+}
 
 /** Create (/t/assignments/new?class=) or edit a draft (/t/assignments/:id/edit). */
 export default function AssignmentEditor() {
@@ -190,16 +225,59 @@ function EditorForm({
         file = { path, name: state.newFile.name.slice(0, 200) };
       }
 
-      const { error } = await supabase!.rpc('save_assignment', {
+      const { data: saveResult, error } = await supabase!.rpc('save_assignment_checked', {
         p_id: id,
         p_class: state.classId,
         p_data: { ...payload, file_path: file?.path ?? null, file_name: file?.name ?? null },
         p_publish: publish,
       });
       if (error) {
+        console.error('[AWJ] assignment save failed', { code: error.code, message: error.message, details: error.details });
+        if (error.message.includes('AWJ_SAVE_ZERO_ROWS')) {
+          setErrors({ form: 'لم يتم الحفظ: التحديث لم يطابق أي صف. تأكد أن الواجب ما زال ضمن صفوفك.' });
+          if (file && file !== state.file) setState((s) => ({ ...s, file, newFile: null }));
+          return;
+        }
+        if (error.message.includes('AWJ_SAVE_ROW_NOT_FOUND')) {
+          setErrors({ form: 'لم يتم الحفظ: لم يظهر الواجب بعد التحديث. تحقق من صلاحية الصف.' });
+          if (file && file !== state.file) setState((s) => ({ ...s, file, newFile: null }));
+          return;
+        }
         const errs2 = serverError(error.message, state);
         if (errs2.mode || errs2.file) setExtrasOpen(true);
         setErrors(errs2);
+        if (file && file !== state.file) setState((s) => ({ ...s, file, newFile: null }));
+        return;
+      }
+      if (saveResult?.id !== id) {
+        setErrors({ form: 'لم يتم الحفظ: لم تؤكد قاعدة البيانات حفظ هذا الواجب.' });
+        if (file && file !== state.file) setState((s) => ({ ...s, file, newFile: null }));
+        return;
+      }
+
+      const { data: saved, error: readbackError } = await supabase!
+        .from('assignments')
+        .select(`${ASSIGNMENT_FULL_SELECT}, classes(name)`)
+        .eq('id', id)
+        .maybeSingle();
+      if (readbackError) {
+        console.error('[AWJ] assignment save readback failed', {
+          code: readbackError.code,
+          message: readbackError.message,
+          details: readbackError.details,
+        });
+        setErrors({ form: `تعذّر تأكيد الحفظ: ${readbackError.message}` });
+        if (file && file !== state.file) setState((s) => ({ ...s, file, newFile: null }));
+        return;
+      }
+      if (!saved) {
+        setErrors({ form: 'لم يتم الحفظ: لم تُرجع قاعدة البيانات صف الواجب بعد التحديث.' });
+        if (file && file !== state.file) setState((s) => ({ ...s, file, newFile: null }));
+        return;
+      }
+      const persisted = sortAssignment(saved as unknown as AssignmentFull & { classes: { name: string } | null });
+      if (!matchesSavedPayload(persisted, payload, state.classId, file)) {
+        setErrors({ form: 'تعذّر تأكيد الحفظ: البيانات المحفوظة لا تطابق التعديلات المرسلة.' });
         if (file && file !== state.file) setState((s) => ({ ...s, file, newFile: null }));
         return;
       }
@@ -211,8 +289,12 @@ function EditorForm({
       savedFile.current = file?.path ?? null;
       setState((s) => ({ ...s, file, newFile: null }));
 
-      void queryClient.invalidateQueries({ queryKey: ['class-assignments'] });
-      void queryClient.invalidateQueries({ queryKey: ['assignment', id] });
+      queryClient.setQueryData(['assignment', id], persisted);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['class-assignments'] }),
+        queryClient.invalidateQueries({ queryKey: ['teacher-work'] }),
+        queryClient.invalidateQueries({ queryKey: ['assignment', id] }),
+      ]);
       if (published) {
         toast({ title: 'تم حفظ التعديلات' });
         navigate(`/t/assignments/${id}`);
