@@ -16,16 +16,6 @@ import {
   type EditorState,
   type Errors,
 } from '@/components/assignment/editor-state';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
@@ -33,6 +23,7 @@ import { homePathFor, isActive } from '@/lib/auth';
 import { ASSIGNMENT_FULL_SELECT, FILES_BUCKET, TASK_LETTERS, sortAssignment, type AssignmentFull } from '@/lib/assignments';
 import { cn } from '@/lib/utils';
 import { EmptyState, LoadingBlock, btn } from '@/components/shared/kit';
+import { WorkLifecycleMore } from '@/components/work/WorkLifecycleMore';
 
 type TeacherClass = { id: string; name: string; groups: { count: number }[] };
 
@@ -148,7 +139,6 @@ function EditorForm({
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState<'draft' | 'publish' | 'delete' | null>(null);
   const [extrasOpen, setExtrasOpen] = useState(() => !!existing && (existing.understanding_questions.length > 0 || existing.checklist_items.length > 0 || !!existing.file_path || existing.allow_late || existing.submission_mode === 'group'));
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const savedFile = useRef(existing?.file_path ?? null);
   const savedDueLocal = useMemo(() => (published && existing?.due_at ? fromAssignment(existing).dueLocal : null), [existing, published]);
 
@@ -240,20 +230,6 @@ function EditorForm({
     } finally {
       setBusy(null);
     }
-  }
-
-  async function removeDraft() {
-    setBusy('delete');
-    const { data, error } = await supabase!.rpc('delete_assignment', { p_id: id });
-    setBusy(null);
-    if (error) {
-      toast({ title: 'تعذّر الحذف، حاول مرة أخرى', variant: 'destructive' });
-      return;
-    }
-    if (data) void supabase!.storage.from(FILES_BUCKET).remove([data as string]);
-    void queryClient.invalidateQueries({ queryKey: ['class-assignments'] });
-    toast({ title: 'تم حذف المسودة' });
-    navigate(backHref);
   }
 
   return (
@@ -382,14 +358,12 @@ function EditorForm({
           <FormAlert message={errors.form ?? null} />
 
           {existing && !published && (
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(true)}
-              data-testid="button-delete-draft"
-              className="self-start text-sm text-muted-foreground underline-offset-4 hover:text-status-red hover:underline"
-            >
-              حذف المسودة
-            </button>
+            <WorkLifecycleMore
+              id={id}
+              title={state.title || 'المسودة'}
+              testId="button-delete-draft-more"
+              onChanged={() => navigate(backHref)}
+            />
           )}
 
           {/* Sticky actions */}
@@ -419,20 +393,6 @@ function EditorForm({
         </form>
       </div>
 
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent dir="rtl">
-          <AlertDialogHeader>
-            <AlertDialogTitle>حذف المسودة؟</AlertDialogTitle>
-            <AlertDialogDescription>لا يمكن التراجع عن الحذف.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="gap-2 sm:flex-row-reverse sm:justify-start">
-            <AlertDialogAction data-testid="button-confirm-delete" onClick={() => void removeDraft()} className="bg-status-red text-background hover:bg-status-red/90">
-              احذف
-            </AlertDialogAction>
-            <AlertDialogCancel data-testid="button-cancel-delete">إلغاء</AlertDialogCancel>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </PageShell>
   );
 }

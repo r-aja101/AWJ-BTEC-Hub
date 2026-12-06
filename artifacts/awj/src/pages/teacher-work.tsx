@@ -23,6 +23,8 @@ import {
   type TeacherWork,
 } from '@/lib/nav-data';
 import { cn } from '@/lib/utils';
+import { Archive } from 'lucide-react';
+import { WorkLifecycleMore } from '@/components/work/WorkLifecycleMore';
 
 /**
  * Sidebar destinations for features that live on each assignment's page: pick the assignment here,
@@ -91,7 +93,7 @@ export default function TeacherWorkPage({ mode }: { mode: WorkMode }) {
         className="mt-8 animate-rise"
         title={m.title}
         subtitle={m.subtitle}
-        actions={canCreate ? <NewWorkButton classes={classes.data!} classId={null} size="md" /> : undefined}
+        actions={mode === 'all' ? <><Link href="/t/archived" data-testid="link-archived-work" className={cn(btn({ variant: 'outline', size: 'md' }))}><Archive /> الأرشيف</Link>{canCreate && <NewWorkButton classes={classes.data!} classId={null} size="md" />}</> : canCreate ? <NewWorkButton classes={classes.data!} classId={null} size="md" /> : undefined}
       />
 
       <div className="mt-8 animate-rise" style={{ animationDelay: '60ms' }}>
@@ -177,7 +179,10 @@ function WorkRow({ w, lead, children }: { w: TeacherWork; lead?: ReactNode; chil
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
+      <div className="flex flex-wrap items-center gap-2">
+        {children}
+        <WorkLifecycleMore id={w.id} title={w.title} testId={`button-more-work-${w.id}`} />
+      </div>
     </Panel>
   );
 }

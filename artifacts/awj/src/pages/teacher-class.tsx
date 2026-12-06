@@ -59,6 +59,7 @@ export default function TeacherClass() {
         .from('assignments')
         .select('*') // includes iv_state (019) once applied
         .eq('class_id', id)
+        .is('archived_at', null)
         .order('created_at', { ascending: false });
       if (error) throw error;
       return data as { id: string; title: string; due_at: string | null; status: AssignmentStatus; kind: WorkKind; iv_state?: 'none' | 'pending' | 'changes' | 'approved' }[];

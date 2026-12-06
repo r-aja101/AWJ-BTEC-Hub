@@ -18,6 +18,8 @@ import { useAuth } from '@/contexts/auth';
 import { supabase } from '@/lib/supabase';
 import { homePathFor, isActive } from '@/lib/auth';
 import { ASSIGNMENT_FULL_SELECT, sortAssignment, type AssignmentFull } from '@/lib/assignments';
+import { WorkLifecycleMore } from '@/components/work/WorkLifecycleMore';
+import { fetchWorkActionState } from '@/lib/work-management';
 
 /**
  * Teacher assignment page (/t/assignments/:id), top to bottom: numbers (assignment_board), the live
@@ -41,6 +43,8 @@ export default function AssignmentPage() {
       return data ? (sortAssignment(data as unknown as AssignmentFull) as AssignmentFull & { classes: { name: string } | null }) : null;
     },
   });
+  const actionState = useQuery({ queryKey: ['work-action-state', id], queryFn: () => fetchWorkActionState(id), enabled: !!id });
+  const archived = !!actionState.data?.archived_at;
 
   const live = q.data?.kind === 'official' && q.data.status === 'published';
   const board = useQuery({ queryKey: boardKey(id), enabled: live, queryFn: () => fetchBoard(id), refetchInterval: 60_000 });
@@ -69,18 +73,22 @@ export default function AssignmentPage() {
           {a ? (
             <>
               <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-                <h1 data-testid="text-assignment-title" dir="auto" className="min-w-0 break-words font-display text-2xl font-bold sm:text-3xl">{a.title}</h1>
+                <div className="min-w-0">
+                  <h1 data-testid="text-assignment-title" dir="auto" className="break-words font-display text-2xl font-bold sm:text-3xl">{a.title}</h1>
+                  {archived && <p data-testid="text-assignment-archived" className="mt-2 text-sm text-muted-foreground">هذا الواجب مؤرشف؛ تظهر التسليمات والعلامات كسجل محفوظ.</p>}
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <MoreToggle testId="button-assignment-more" panelClassName="justify-end">
-                    <Link href={`/t/assignments/${a.id}/qr`} data-testid="link-qr-print" className={btn({ variant: 'outline', size: 'sm' })}>
+                    {!archived && <Link href={`/t/assignments/${a.id}/qr`} data-testid="link-qr-print" className={btn({ variant: 'outline', size: 'sm' })}>
                       <QrCode className="h-4 w-4" />
                       اطبع رمز التسليم
-                    </Link>
-                    <Link href={`/t/assignments/${a.id}/edit`} data-testid="link-edit-assignment" className={btn({ variant: 'outline', size: 'sm' })}>
+                    </Link>}
+                    {!archived && <Link href={`/t/assignments/${a.id}/edit`} data-testid="link-edit-assignment" className={btn({ variant: 'outline', size: 'sm' })}>
                       <Pencil className="h-4 w-4" />
                       عدّل الواجب
-                    </Link>
+                    </Link>}
                     <ExportTools assignmentId={a.id} />
+                    <WorkLifecycleMore id={a.id} title={a.title} testId="button-assignment-lifecycle-more" showMore={false} />
                   </MoreToggle>
                 </div>
               </div>

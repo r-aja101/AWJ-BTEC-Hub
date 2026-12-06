@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import * as Drawer from '@radix-ui/react-dialog';
 import {
   Award,
+  Archive,
   Building2,
   FileCheck2,
   Gavel,
@@ -16,6 +17,7 @@ import {
   ListChecks,
   LogOut,
   Menu,
+  Megaphone,
   Package,
   Plus,
   QrCode,
@@ -410,6 +412,8 @@ function useNavGroups(role: UserRole): NavGroup[] {
         title: 'الواجبات',
         items: [
           { key: 'all', label: 'كل الواجبات', icon: ListChecks, href: '/t/assignments', active: (p) => p === '/t/assignments' || /^\/t\/assignments\/[^/]+(\/edit)?$/.test(p) },
+          { key: 'archived', label: 'الأرشيف', icon: Archive, href: '/t/archived', active: exact('/t/archived') },
+          { key: 'announcements', label: 'إعلانات الصفوف', icon: Megaphone, href: '/t/announcements', active: (p) => p.startsWith('/t/announcements') },
           {
             key: 'new',
             // The dialog opens over the drawer; the drawer closes once a choice navigates.
@@ -466,6 +470,7 @@ function useNavGroups(role: UserRole): NavGroup[] {
           { key: 'results', label: 'نتائجي', icon: Award, href: '/s/results', active: exact('/s/results') },
           { key: 'notifications', render: (onSelect) => (profile ? <NotificationBell userId={profile.id} variant="item" onNavigate={onSelect} /> : null) },
           { key: 'classes', label: 'صفوفي', icon: Users, href: '/s/classes', active: exact('/s/classes') },
+          { key: 'announcements', label: 'إعلانات الصفوف', icon: Megaphone, href: '/s/announcements', active: exact('/s/announcements') },
         ],
       },
     ];

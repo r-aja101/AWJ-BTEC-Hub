@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, Redirect, useParams } from 'wouter';
+import { Link, Redirect, useLocation, useParams } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, Loader2, MessageCircle, Pencil, Printer } from 'lucide-react';
 import { AppHeader, PageShell, ProgressBar } from '@/components/shared';
@@ -22,13 +22,18 @@ import { formatShort, signedUrls } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import { EmptyState, btn } from '@/components/shared/kit';
 import { QrScreen } from '@/components/shared/QrScreen';
+import { WorkLifecycleMore } from '@/components/work/WorkLifecycleMore';
+import { fetchWorkActionState } from '@/lib/work-management';
 
-/** Teacher class-activity page (/t/activities/:id): live photo grid, quick ✅ / 💬, who has not submitted. */
+/** Teacher class-activity page (/t/activities/:id): live photo grid, quick review, and missing submissions. */
 export default function ActivityPage() {
   const { id } = useParams<{ id: string }>();
+  const [, navigate] = useLocation();
   const { profile } = useAuth();
   const key = ['activity', id];
   const board = useQuery({ queryKey: key, queryFn: () => fetchActivityBoard(id), refetchInterval: 20_000, retry: false });
+  const actionState = useQuery({ queryKey: ['work-action-state', id], queryFn: () => fetchWorkActionState(id), enabled: !!id });
+  const archived = !!actionState.data?.archived_at;
   useRealtimeInserts('submissions', [key], !!board.data);
   const [screen, setScreen] = useState(false);
   const closeScreen = useCallback(() => setScreen(false), []);
@@ -53,6 +58,7 @@ export default function ActivityPage() {
             <div className="min-w-0">
               <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs text-primary">⚡ نشاط صفي</span>
               <h1 dir="auto" data-testid="text-activity-title" className="mt-2 font-display text-3xl font-bold">{b.title}</h1>
+              {archived && <p data-testid="text-activity-archived" className="mt-2 text-sm text-muted-foreground">هذا النشاط مؤرشف؛ تظهر التسليمات كسجل محفوظ.</p>}
               {b.description && <p dir="auto" className="mt-1 text-muted-foreground">{b.description}</p>}
               <p className="mt-2 text-sm text-muted-foreground">
                 ينتهي {formatDue(b.due_at)}
@@ -60,23 +66,23 @@ export default function ActivityPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button
+              {!archived && <button
                 type="button"
                 onClick={() => setScreen(true)}
                 data-testid="button-show-qr"
                 className={btn({ size: 'lg' })}
               >
                 📺 اعرض QR على الشاشة
-              </button>
-              <Link
+              </button>}
+              {!archived && <Link
                 href={`/t/assignments/${b.id}/qr`}
                 data-testid="link-print-qr"
                 className={btn({ variant: 'outline', size: 'lg' })}
               >
                 <Printer className="h-4 w-4" />
                 اطبع
-              </Link>
-              <button
+              </Link>}
+              {!archived && <button
                 type="button"
                 onClick={() => setEditing(true)}
                 data-testid="button-edit-activity"
@@ -84,7 +90,8 @@ export default function ActivityPage() {
               >
                 <Pencil className="h-4 w-4" />
                 تعديل
-              </button>
+              </button>}
+              <WorkLifecycleMore id={b.id} title={b.title} testId="button-activity-lifecycle-more" onChanged={() => navigate('/t/activities')} />
             </div>
           </div>
         ) : (

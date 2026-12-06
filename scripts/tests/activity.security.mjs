@@ -56,8 +56,11 @@ try {
     title: 'تحويل', due_at: inHours(48), allow_late: false, submission_mode: 'individual',
     tasks: [{ letter: 'A', criteria: [{ level: 'P', code: 'A.P1', description: 'Describe' }] }], questions: [], checklist: [] } }, t.token)),
      'save_assignment cannot add criteria to an activity');
-  ok(failed(await rpc('delete_assignment', { p_id: a }, t.token)) || (await rest(`assignments?select=id&id=eq.${a}`, t.token)).json.length === 1,
-     'activity is not deletable as a draft');
+  const emptyActivity = randomUUID();
+  await act(emptyActivity, k1.id, t.token);
+  ok((await rpc('delete_assignment', { p_id: emptyActivity }, t.token)).status === 200 &&
+      (await rest(`assignments?select=id&id=eq.${emptyActivity}`, t.token)).json.length === 0,
+      'activity with no submissions can be permanently deleted');
   ok(failed(await rest(`assignments?id=eq.${a}`, t.token, { method: 'PATCH', body: JSON.stringify({ kind: 'official' }) })) ||
      (await rest(`assignments?select=kind&id=eq.${a}`, t.token)).json[0]?.kind === 'activity', 'teacher cannot flip kind through the API');
 

@@ -75,6 +75,7 @@ export async function fetchTeacherWork() {
   const { data, error } = await supabase!
     .from('assignments')
     .select('id,title,due_at,status,kind,allow_late,class_id,qr_token,classes(name)')
+    .is('archived_at', null)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data ?? []) as unknown as TeacherWork[];

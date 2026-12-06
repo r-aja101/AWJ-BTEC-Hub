@@ -4,6 +4,7 @@ import { StatusBadge, type StatusTone } from '@/components/shared';
 import { formatDue, timeLeft, type AssignmentStatus } from '@/lib/assignments';
 import { cn } from '@/lib/utils';
 import { btn } from '@/components/shared/kit';
+import { WorkLifecycleMore } from '@/components/work/WorkLifecycleMore';
 
 export interface AssignmentCardData {
   id: string;
@@ -75,6 +76,7 @@ export function AssignmentCard({
             تعديل
           </Link>
         )}
+        {as === 'teacher' && <div className="relative z-10"><WorkLifecycleMore id={a.id} title={a.title} testId={`button-more-work-${a.id}`} /></div>}
         <ChevronLeft className="h-5 w-5 text-muted-foreground transition-transform group-hover:-translate-x-1" />
       </div>
     </div>

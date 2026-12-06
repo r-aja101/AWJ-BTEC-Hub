@@ -92,7 +92,11 @@ try {
   ok(await visible('assignments?select=id', pend.token) === 0 && await visible('assignments?select=id') === 0 && await visible('criteria?select=id') === 0 && (await storageDownload(BUCKET, fileOk)).status >= 400, 'pending user and anon see nothing');
 
   // --- published assignments are locked
-  ok(err(await rpc('delete_assignment', { p_id: d1 }, tA.token)).includes('AWJ_ALREADY_PUBLISHED'), 'published assignment cannot be deleted');
+  const publishedDelete = randomUUID();
+  ok((await save(publishedDelete, k1.id, sample({ title: 'واجب منشور بلا تسليمات' }), true, tA.token)).status === 200 &&
+     (await rpc('delete_assignment', { p_id: publishedDelete }, tA.token)).status === 200 &&
+     await visible(`assignments?select=id&id=eq.${publishedDelete}`, tA.token) === 0,
+     'published assignment with no submissions can be permanently deleted');
   const fileArgs = { file_path: fileOk, file_name: 'ملف الواجب.txt' };
   ok((await save(d1, k1.id, sample({ ...fileArgs, title: 'عنوان معدّل' }), false, tA.token)).status === 200 &&
      (await rest(`assignments?select=status,title&id=eq.${d1}`, s1.token)).json[0]?.status === 'published', 'published assignment can be edited (no submissions yet) and stays published');

@@ -40,6 +40,10 @@ const IvAssignmentPage = lazy(() => import('@/pages/iv-assignment'));
 const IvSamples = lazy(() => import('@/pages/iv-samples'));
 const IvSamplePage = lazy(() => import('@/pages/iv-sample'));
 const IvSamplePrint = lazy(() => import('@/pages/iv-sample-print'));
+const TeacherArchived = lazy(() => import('@/pages/teacher-archived'));
+const TeacherAnnouncements = lazy(() => import('@/pages/teacher-announcements'));
+const TeacherAnnouncement = lazy(() => import('@/pages/teacher-announcement'));
+const StudentAnnouncements = lazy(() => import('@/pages/student-announcements'));
 import {
   Route,
   Switch,
@@ -115,6 +119,15 @@ function Router() {
         <Route path="/t/assignments">
           <RequireUser roles={['teacher']}><TeacherWork mode="all" /></RequireUser>
         </Route>
+        <Route path="/t/archived">
+          <RequireUser roles={['teacher']}><TeacherArchived /></RequireUser>
+        </Route>
+        <Route path="/t/announcements">
+          <RequireUser roles={['teacher']}><TeacherAnnouncements /></RequireUser>
+        </Route>
+        <Route path="/t/announcements/:id">
+          <RequireUser roles={['teacher']}><TeacherAnnouncement /></RequireUser>
+        </Route>
         <Route path="/t/activities">
           <RequireUser roles={['teacher']}><TeacherWork mode="activities" /></RequireUser>
         </Route>
@@ -132,6 +145,9 @@ function Router() {
         </Route>
         <Route path="/s/results">
           <RequireUser roles={['student']}><StudentResults /></RequireUser>
+        </Route>
+        <Route path="/s/announcements">
+          <RequireUser roles={['student']}><StudentAnnouncements /></RequireUser>
         </Route>
         <Route path="/s/classes">
           <RequireUser roles={['student']}><StudentClasses /></RequireUser>
