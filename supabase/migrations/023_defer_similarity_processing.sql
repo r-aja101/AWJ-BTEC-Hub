@@ -58,6 +58,32 @@ create trigger submission_files_cap_text
 before insert or update of extracted_text on public.submission_files
 for each row execute function public.cap_submission_text();
 
+create or replace function public.copy_submission_fingerprints()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_dhash text;
+  v_shingles integer[];
+begin
+  if new.dhash is not null and new.shingles is not null then return new; end if;
+  select f.dhash, f.shingles
+    into v_dhash, v_shingles
+    from public.submission_files f
+   where f.path = new.path
+     and f.submission_id <> new.submission_id
+   limit 1;
+  new.dhash := coalesce(new.dhash, v_dhash);
+  new.shingles := coalesce(new.shingles, v_shingles);
+  return new;
+end
+$$;
+
+create trigger submission_files_copy_fingerprints
+before insert on public.submission_files
+for each row execute function public.copy_submission_fingerprints();
+
 -- Existing full texts are cut down once and their compact fingerprints are refreshed.
 update public.submission_files
    set extracted_text = left(extracted_text, 20000),
@@ -157,8 +183,7 @@ begin
        and s.assignment_id = p_assignment
        and s.is_latest
        and f.kind in ('pdf', 'word')
-       and f.extracted_text is not null
-       and f.shingles is null;
+       and f.extracted_text is not null;
   end if;
 
   for v_x in
@@ -283,7 +308,7 @@ begin
     update public.submission_files f
        set extracted_text = case when f.kind in ('pdf', 'word') then v_text else f.extracted_text end,
            shingles = case when f.kind in ('pdf', 'word') then v_hashes else f.shingles end,
-           dhash = case when f.kind = 'image' then v_dhash else f.dhash end,
+           dhash = case when f.kind = 'image' and v_dhash is not null then v_dhash else f.dhash end,
            unreadable = case
              when f.kind in ('pdf', 'word') and v_unreadable is not null then v_unreadable
              else f.unreadable
@@ -293,9 +318,9 @@ begin
   end loop;
 
   select coalesce(
-           array(select x::integer
+           array(select j.value::integer
                    from public.submissions s,
-                        jsonb_array_elements_text(coalesce(s.check_report -> 'confirmed', '[]'::jsonb)) x
+                        jsonb_array_elements_text(coalesce(s.check_report -> 'confirmed', '[]'::jsonb)) as j(value)
                   where s.id = p_submission),
            '{}'::integer[]
          )

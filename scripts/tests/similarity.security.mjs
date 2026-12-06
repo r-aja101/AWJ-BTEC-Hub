@@ -2,6 +2,7 @@
 // official assignment, recorded once per owner pair, recomputed on every submission, same-group pairs ignored,
 // class activities excluded, teacher-only RPCs (list / texts / resolve / ask), radar 'similar' rule,
 // not_copy re-opens only on new evidence, confirmed stays, students see nothing.
+// Similarity processing runs after submit via separately authorized RPCs.
 // Run: node tests/similarity.security.mjs   (full suite: pnpm --filter @workspace/scripts run rls-test)
 import { randomUUID, createHash } from 'node:crypto';
 import { tag, ok, failed, rest, rpc, service, newSchool, newMember, storageUpload, finish } from './lib.mjs';
@@ -25,13 +26,46 @@ async function file(student, assignment, task, kind, { body, text, dhash } = {})
   if (up.status !== 200) throw new Error(`upload failed ${up.status}`);
   return { task_id: task, path, file_name: `f.${ext}`, sha256: sha(body), extracted_text: text ?? null, dhash: dhash ?? null };
 }
-const submit = (s, a, files) => rpc('submit_assignment', { p_declared: true, p_assignment: a, p_files: files, p_answers: [] }, s.token);
+const textShingleHashes = (text) => {
+  if (!text) return [];
+  const normalized = text.slice(0, 20_000).toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const words = normalized ? normalized.split(/\s+/) : [];
+  const hashes = new Set();
+  const encoder = new TextEncoder();
+  for (let i = 0; i + 2 < words.length; i++) {
+    let hash = 2166136261;
+    for (const byte of encoder.encode(`${words[i]} ${words[i + 1]} ${words[i + 2]}`)) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+    hashes.add(hash | 0);
+  }
+  return [...hashes];
+};
+const submit = async (s, a, files) => {
+  const result = await rpc('submit_assignment', { p_declared: true, p_assignment: a, p_files: files, p_answers: [] }, s.token);
+  if (result.status !== 200) return result;
+  const fingerprintFiles = files.map((f) => ({
+    path: f.path,
+    dhash: f.dhash ?? null,
+    extracted_text: f.extracted_text ?? null,
+    shingles: textShingleHashes(f.extracted_text),
+    unreadable: f.unreadable ?? false,
+  }));
+  const stored = await rpc('store_submission_similarity_data', { p_submission: result.json.id, p_files: fingerprintFiles }, s.token);
+  if (stored.status !== 200) throw new Error(`store fingerprints failed: ${err(stored)}`);
+  const refreshed = await rpc('refresh_submission_similarity', { p_submission: result.json.id }, s.token);
+  if (refreshed.status !== 200) throw new Error(`refresh similarity failed: ${err(refreshed)}`);
+  return result;
+};
 const pairsOf = (a) => service(`similarity_pairs?select=*&assignment_id=eq.${a}`);
 
 try {
   // ------------------------------------------------ internals / anon
   for (const [fn, args] of [
     ['refresh_similarity', { p_assignment: randomUUID(), p_submission: null }],
+    ['store_submission_similarity_data', { p_submission: randomUUID(), p_files: [] }],
+    ['refresh_submission_similarity', { p_submission: randomUUID() }],
     ['sim_matches', { p_a: randomUUID(), p_b: randomUUID() }],
     ['sim_shingles', { p_text: 'a b c d' }],
     ['sim_normalize', { p_text: 'a' }],
@@ -69,7 +103,11 @@ try {
   // ------------------------------------------------ submissions
   const shared = `same bytes ${randomUUID()}`;
   const img1 = await file(s1, a1, tB, 'image', { dhash: H });
-  ok((await submit(s1, a1, [await file(s1, a1, tA, 'pdf', { body: shared, text: TEXT }), img1])).status === 200, 's1 submits PDF + image (with dHash)');
+  const s1v1 = await submit(s1, a1, [await file(s1, a1, tA, 'pdf', { body: shared, text: TEXT }), img1]);
+  ok(s1v1.status === 200, 's1 submits PDF + image (with dHash)');
+  ok(failed(await rpc('store_submission_similarity_data', { p_submission: s1v1.json.id, p_files: [] }, s2.token))
+     && failed(await rpc('refresh_submission_similarity', { p_submission: s1v1.json.id }, s2.token)),
+     'another student cannot store fingerprints or refresh this submission');
   ok((await service(`submission_files?select=dhash&path=eq.${img1.path}`))[0]?.dhash === H, 'submit_assignment stores the browser dHash of an image');
   const bad = await file(s5, a1, tB, 'image', { dhash: 'not-a-hash' });
   ok((await submit(s5, a1, [await file(s5, a1, tA, 'pdf', { text: OTHER }), bad])).status === 200, 's5 submits unrelated work (invalid dHash string)');

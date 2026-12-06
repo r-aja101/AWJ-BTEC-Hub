@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils';
 import { ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 import { DeclarationCheck } from '@/components/shared/DeclarationCheck';
 import { STUDENT_DECLARATION } from '@/lib/pearson';
+import { processSubmissionSimilarity } from '@/lib/similarity';
 
 type Full = AssignmentFull & { classes: { name: string } | null };
 
@@ -261,7 +262,16 @@ function Workspace({
         setErrors(m.field ? { [m.field]: m.text } : { form: m.text });
         return;
       }
+      const submissionId = (data as { id: string }).id;
       const version = (data as { version: number }).version;
+      void uploads.similarityData(done)
+        .then((files) => processSubmissionSimilarity(submissionId, files))
+        .catch((cause) => {
+          console.warn('[AWJ] deferred similarity processing failed; submission is safe', {
+            submissionId,
+            message: cause instanceof Error ? cause.message : String(cause),
+          });
+        });
       setJustSubmitted(version);
       setConfirmed([]);
       setDeclared(false);

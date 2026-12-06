@@ -355,6 +355,12 @@ function AnswerNow({ assignmentId, onSaved }: { assignmentId: string; onSaved: (
     });
     setSaving(false);
     if (e) return setError(qrErrorMessage(e.message));
+    void processSubmissionSimilarity((data as { id: string }).id).catch((cause) => {
+      console.warn('[AWJ] deferred similarity processing failed after answer update', {
+        assignmentId,
+        message: cause instanceof Error ? cause.message : String(cause),
+      });
+    });
     setOpen(false);
     setDraft({});
     onSaved((data as { version: number }).version);
