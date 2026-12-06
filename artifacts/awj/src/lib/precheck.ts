@@ -46,6 +46,7 @@ export interface PrecheckFile {
   file_name: string;
   extracted_text?: string | null;
   unreadable?: boolean;
+  shared_reference?: boolean;
 }
 
 export async function precheck(assignmentId: string, files: PrecheckFile[], answers: { question_id: string; answer: string }[]): Promise<PrecheckResult> {

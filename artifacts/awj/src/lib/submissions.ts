@@ -187,6 +187,7 @@ export interface SubmissionFile {
   kind: FileKind;
   size_bytes: number;
   sha256: string;
+  covers_all_tasks?: boolean;
 }
 
 export interface SubmissionAnswer {
@@ -209,6 +210,7 @@ export interface Submission {
   owner_group: string | null;
   answers: SubmissionAnswer[];
   files: SubmissionFile[];
+  comprehensive_file_confirmed?: boolean;
   source?: 'web' | 'qr';
   /** Pre-submit check saved with the version (official work; null before milestone 8). */
   check_report?: import('@/lib/precheck').CheckReport | null;

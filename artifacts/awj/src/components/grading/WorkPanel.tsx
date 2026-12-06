@@ -17,7 +17,7 @@ export function WorkPanel({ a, s, isGroup }: { a: AssignmentFull; s: Submission;
         {' '}<CheckWarning report={s.check_report} testId="icon-check-grade" />
       </p>
       {a.tasks.map((t) => {
-        const files = s.files.filter((f) => f.task_id === t.id);
+        const files = s.files.filter((f) => f.task_id === t.id || f.covers_all_tasks);
         return (
           <section key={t.id} data-testid={`work-task-${t.letter}`}>
             <h3 className="mb-2 font-display font-semibold">

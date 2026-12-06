@@ -11,11 +11,13 @@ export function UploadZone({
   items,
   onAdd,
   onRemove,
+  singleFile = false,
 }: {
   taskLetter: string;
   items: UploadItem[];
-  onAdd: (files: FileList) => void;
+  onAdd: (files: FileList | File[]) => void;
   onRemove: (key: string) => void;
+  singleFile?: boolean;
 }) {
   const camera = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -32,7 +34,7 @@ export function UploadZone({
         onDrop={(e) => {
           e.preventDefault();
           setOver(false);
-          if (e.dataTransfer.files.length) onAdd(e.dataTransfer.files);
+          if (e.dataTransfer.files.length) onAdd(singleFile ? [e.dataTransfer.files[0]] : e.dataTransfer.files);
         }}
         data-testid={`zone-upload-${taskLetter}`}
         className={cn(
@@ -77,11 +79,11 @@ export function UploadZone({
           ref={picker}
           type="file"
           accept={ACCEPT}
-          multiple
+          multiple={!singleFile}
           className="hidden"
           data-testid={`input-file-${taskLetter}`}
           onChange={(e) => {
-            if (e.target.files?.length) onAdd(e.target.files);
+            if (e.target.files?.length) onAdd(singleFile ? [e.target.files[0]] : e.target.files);
             e.target.value = '';
           }}
         />

@@ -177,6 +177,8 @@ function Workspace({
   const [precheckUnavailable, setPrecheckUnavailable] = useState(false);
   const [confirmed, setConfirmed] = useState<number[]>([]);
   const [declared, setDeclared] = useState(false);
+  const [uploadMode, setUploadMode] = useState<'per-task' | 'all-tasks'>('per-task');
+  const [comprehensiveConfirmed, setComprehensiveConfirmed] = useState(false);
 
   const status =
     myResult?.is_latest
@@ -195,11 +197,23 @@ function Workspace({
     setAnswers(Object.fromEntries((latest?.answers ?? []).map((x) => [x.question_id, x.answer])));
     setErrors({});
     setJustSubmitted(null);
+    setUploadMode(latest?.comprehensive_file_confirmed ? 'all-tasks' : 'per-task');
+    setComprehensiveConfirmed(false);
     setComposing(true);
   }
 
   const readyFiles = () => uploads.items.filter((x) => x.status === 'done' && x.path && x.sha);
   const answerList = () => a.understanding_questions.map((q) => ({ question_id: q.id, answer: (answers[q.id] ?? '').trim() }));
+  function chooseUploadMode(mode: 'per-task' | 'all-tasks') {
+    if (mode === uploadMode) return;
+    if (uploads.items.length > 0) {
+      setErrors({ form: 'احذف الملفات الحالية قبل تغيير طريقة التسليم.' });
+      return;
+    }
+    setErrors({});
+    setUploadMode(mode);
+    setComprehensiveConfirmed(false);
+  }
 
   /** "سلّم": first the pre-submit check (nothing is saved), then the dialog decides. */
   async function check() {
@@ -207,6 +221,8 @@ function Workspace({
     if (uploads.items.some((x) => x.status === 'working')) errs.form = 'انتظر حتى يكتمل رفع الملفات';
     const done = readyFiles();
     if (!errs.form && done.length === 0) errs.form = 'ارفع ملفاً واحداً على الأقل';
+    if (!errs.form && uploadMode === 'all-tasks' && !comprehensiveConfirmed) errs.form = 'أكّد أن الملف يحتوي على جميع المهام كاملة';
+    if (!errs.form && uploadMode === 'all-tasks' && done.length !== 1) errs.form = 'ارفع ملفاً واحداً فقط للمهام كلها';
     setErrors(errs);
     if (Object.keys(errs).length) {
       document.querySelector('[data-error="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -216,10 +232,21 @@ function Workspace({
     setReport(null);
     setPrecheckUnavailable(false);
     try {
+        const files = done.flatMap((x) => {
+          const file = {
+            path: x.path!,
+            file_name: x.name.slice(0, 200),
+            extracted_text: x.text ?? null,
+            unreadable: x.unreadable,
+          };
+          return uploadMode === 'all-tasks'
+            ? a.tasks.map((task, index) => ({ ...file, task_id: task.id, shared_reference: index > 0 }))
+            : [{ ...file, task_id: x.taskId }];
+        });
       setReport(
         await precheck(
           a.id,
-          done.map((x) => ({ task_id: x.taskId, path: x.path!, file_name: x.name.slice(0, 200), extracted_text: x.text ?? null, unreadable: x.unreadable })),
+            files,
           answerList(),
         ),
       );
@@ -242,16 +269,22 @@ function Workspace({
 
   async function submit() {
     const done = readyFiles();
+    if (uploadMode === 'all-tasks' && (!comprehensiveConfirmed || done.length !== 1)) {
+      setErrors({ form: !comprehensiveConfirmed ? 'أكّد أن الملف يحتوي على جميع المهام كاملة' : 'ارفع ملفاً واحداً فقط للمهام كلها' });
+      return;
+    }
     setBusy(true);
     try {
       const { data, error } = await supabase!.rpc('submit_assignment', {
         p_assignment: a.id,
         p_files: done.map((x) => ({
-          task_id: x.taskId, path: x.path, file_name: x.name.slice(0, 200), sha256: x.sha, extracted_text: x.text ?? null, unreadable: x.unreadable ?? null, dhash: x.dhash ?? null,
+          task_id: uploadMode === 'all-tasks' ? a.tasks[0].id : x.taskId,
+          path: x.path, file_name: x.name.slice(0, 200), sha256: x.sha, extracted_text: x.text ?? null, unreadable: x.unreadable ?? null, dhash: x.dhash ?? null,
         })),
         p_answers: answerList(),
         p_confirmed: confirmed,
         p_declared: declared,
+        p_comprehensive_file: uploadMode === 'all-tasks' && comprehensiveConfirmed,
       });
       setReport(null);
       setPrecheckUnavailable(false);
@@ -409,16 +442,52 @@ function Workspace({
         </section>
       )}
 
+      {composing && canSubmit && a.tasks.length > 1 && (
+        <section className="rounded-2xl border border-card-border bg-card p-4 sm:p-5" data-testid="section-upload-mode">
+          <h2 className="font-display font-semibold">طريقة رفع الملفات</h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => chooseUploadMode('per-task')} className={btn({ variant: uploadMode === 'per-task' ? 'primary' : 'outline' })}>
+              ملف لكل مهمة
+            </button>
+            <button type="button" onClick={() => chooseUploadMode('all-tasks')} className={btn({ variant: uploadMode === 'all-tasks' ? 'primary' : 'outline' })}>
+              ملف واحد لكل المهام
+            </button>
+          </div>
+          {uploadMode === 'all-tasks' && (
+            <div className="mt-4">
+              <p className="mb-2 text-sm text-muted-foreground">ارفع ملفاً واحداً يحتوي على جميع المهام.</p>
+              <UploadZone
+                taskLetter="all"
+                items={uploads.items}
+                onAdd={(files) => uploads.add(a.tasks[0].id, files)}
+                onRemove={uploads.remove}
+                singleFile
+              />
+              <label className="mt-3 flex items-start gap-2 rounded-xl border border-border bg-background p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={comprehensiveConfirmed}
+                  onChange={(event) => setComprehensiveConfirmed(event.target.checked)}
+                  data-testid="check-comprehensive-file"
+                  className="mt-1 h-4 w-4 accent-primary"
+                />
+                <span>أؤكد أن هذا الملف يحتوي على جميع المهام كاملة (المهمة 1 إلى المهمة {a.tasks.length})</span>
+              </label>
+            </div>
+          )}
+        </section>
+      )}
+
       <AssignmentView
         a={a}
         showQuestions={false}
         renderTaskFooter={(t) =>
-          composing && canSubmit ? (
+          composing && canSubmit && uploadMode === 'per-task' ? (
             <UploadZone taskLetter={t.letter} items={byTask.get(t.id) ?? []} onAdd={(files) => uploads.add(t.id, files)} onRemove={uploads.remove} />
-          ) : latest ? (
+          ) : composing && canSubmit ? null : latest ? (
             <div className="mt-4">
               <div className="mb-2 text-xs font-medium text-muted-foreground">ملفاتك</div>
-              <SubmittedFiles files={latest.files.filter((f) => f.task_id === t.id)} />
+              <SubmittedFiles files={latest.files.filter((f) => f.task_id === t.id || f.covers_all_tasks)} />
             </div>
           ) : null
         }
@@ -495,6 +564,9 @@ function Workspace({
               <p data-error="true" data-testid="error-submit" className="mb-2 text-center text-sm text-status-red">{errors.form}</p>
             )}
             <DeclarationCheck compact text={STUDENT_DECLARATION} checked={declared} onChange={setDeclared} className="mb-2 py-2" testId="check-student-declaration" />
+            {uploadMode === 'all-tasks' && !comprehensiveConfirmed && (
+              <p className="mb-2 text-center text-sm text-status-red">أكّد أن الملف يحتوي على جميع المهام قبل التسليم.</p>
+            )}
             <div className="flex gap-3">
               {latest && (
                 <button
@@ -512,7 +584,7 @@ function Workspace({
               <button
                 type="button"
                 onClick={() => void check()}
-                disabled={busy || !declared}
+                disabled={busy || !declared || (uploadMode === 'all-tasks' && !comprehensiveConfirmed)}
                 data-testid="button-submit"
                 className={cn(btn({ size: 'xl' }), 'flex-1 font-bold')}
               >

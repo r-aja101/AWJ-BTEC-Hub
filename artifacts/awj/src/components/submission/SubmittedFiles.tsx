@@ -37,16 +37,17 @@ export function SubmittedFiles({ files, inline = false }: { files: SubmissionFil
         const Icon = ICONS[f.kind];
         const view = urls.data?.[f.path];
         const dl = downloads.data?.[f.path];
+        const displayName = f.covers_all_tasks ? `ملف شامل لكل المهام · ${f.file_name}` : f.file_name;
         return (
           <li key={f.id} data-testid={`file-${f.id}`} className="overflow-hidden rounded-xl border border-border bg-background">
             <div className="flex items-center gap-3 px-3 py-2">
               <Icon className="h-4 w-4 shrink-0 text-primary" />
               {view ? (
-                <a href={view} target="_blank" rel="noreferrer" dir="auto" className="min-w-0 flex-1 truncate text-sm hover:underline">
-                  {f.file_name}
+                  <a href={view} target="_blank" rel="noreferrer" dir="auto" title={displayName} className="min-w-0 flex-1 truncate text-sm hover:underline">
+                  {displayName}
                 </a>
               ) : (
-                <span dir="auto" className="min-w-0 flex-1 truncate text-sm">{f.file_name}</span>
+                <span dir="auto" title={displayName} className="min-w-0 flex-1 truncate text-sm">{displayName}</span>
               )}
               <span className="shrink-0 text-xs text-muted-foreground">
                 {KIND_LABELS[f.kind]} · <span dir="ltr">{formatSize(f.size_bytes)}</span>

@@ -342,6 +342,7 @@ function SubmissionDetail({ a, row, isGroup }: { a: AssignmentFull; row: Row; is
           {isGroup && (
             <span className="inline-flex items-center gap-1"> · <Users className="h-3.5 w-3.5" /> سلّمها {s.submitter_name}</span>
           )}
+          {s.comprehensive_file_confirmed && <span> · أكد شمول الملف لجميع المهام</span>}
           {' '}<CheckWarning report={s.check_report} testId="icon-check-detail" />
         </p>
         {row.history.length > 1 && (
@@ -366,7 +367,7 @@ function SubmissionDetail({ a, row, isGroup }: { a: AssignmentFull; row: Row; is
       </div>
 
       {a.tasks.map((t) => {
-        const files = s.files.filter((f) => f.task_id === t.id);
+        const files = s.files.filter((f) => f.task_id === t.id || f.covers_all_tasks);
         return (
           <section key={t.id}>
             <h3 className="mb-2 font-display font-semibold">

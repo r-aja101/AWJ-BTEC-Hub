@@ -83,6 +83,7 @@ function Body({ v }: { v: SampleView }) {
         <SubmittedFiles files={files} inline />
         <p className="mt-3 text-xs text-muted-foreground">
           سُلّم {formatShort(v.submitted_at)}{v.submitter ? ` · بواسطة ${v.submitter}` : ''} · إقرار الأصالة: {v.declared_at ? formatShort(v.declared_at) : 'لا يوجد'}
+          {v.comprehensive_file_confirmed && ' · أكد الطالب أن الملف يشمل كل المهام'}
         </p>
       </Panel>
 

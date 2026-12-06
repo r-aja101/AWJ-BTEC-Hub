@@ -31,7 +31,7 @@ export default function IvSamplePrint() {
             <tr><th className={cell}>الواجب</th><td className={cell} dir="auto">{v.assignment.title}</td><th className={cell}>الصف / الوحدة</th><td className={cell}>{v.assignment.class_name}{v.assignment.unit ? ` — ${v.assignment.unit}` : ''}</td></tr>
             <tr><th className={cell}>المقيِّم (الأستاذ)</th><td className={cell}>{v.assignment.teacher}</td><th className={cell}>{v.item.is_group ? 'المجموعة' : 'الطالب'}</th><td className={cell} dir="auto">{v.item.owner}</td></tr>
             <tr><th className={cell}>النسخة</th><td className={cell}>{v.item.version}{v.item.is_resubmission ? ' (إعادة تسليم)' : ''}</td><th className={cell}>سبب الاختيار</th><td className={cell}>{v.item.reasons.map(reasonLabel).join('، ')}</td></tr>
-            <tr><th className={cell}>وقت التسليم</th><td className={cell}>{formatShort(v.submitted_at)}{v.is_late ? ' (متأخر)' : ''}</td><th className={cell}>إقرار الطالب</th><td className={cell}>{v.declared_at ? formatShort(v.declared_at) : 'لا يوجد'}</td></tr>
+            <tr><th className={cell}>وقت التسليم</th><td className={cell}>{formatShort(v.submitted_at)}{v.is_late ? ' (متأخر)' : ''}</td><th className={cell}>إقرار الطالب</th><td className={cell}>{v.declared_at ? formatShort(v.declared_at) : 'لا يوجد'}{v.comprehensive_file_confirmed ? ' · أكد شمول الملف لجميع المهام' : ''}</td></tr>
           </tbody>
         </table>
 

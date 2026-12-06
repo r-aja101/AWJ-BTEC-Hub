@@ -197,10 +197,11 @@ export interface SampleView {
   submitted_at: string;
   is_late: boolean;
   declared_at: string | null;
+  comprehensive_file_confirmed: boolean;
   source: 'web' | 'qr';
   submitter: string | null;
   answers: { question?: string; answer?: string; position?: number }[] | null;
-  files: { id: string; path: string; file_name: string; mime: string; kind: FileKind; size_bytes: number; task: string }[];
+  files: { id: string; path: string; file_name: string; mime: string; kind: FileKind; size_bytes: number; task: string; covers_all_tasks: boolean }[];
   students: {
     student_id: string;
     name: string;
@@ -267,6 +268,7 @@ function recordText(v: SampleView): string {
     `الأستاذ: ${v.assignment.teacher}`,
     `${v.item.is_group ? 'المجموعة' : 'الطالب'}: ${v.item.owner} · النسخة ${v.item.version}${v.item.is_resubmission ? ' (إعادة تسليم)' : ''}`,
     `وقت التسليم: ${v.submitted_at}${v.is_late ? ' (متأخر)' : ''} · إقرار الأصالة: ${v.declared_at ?? 'لا يوجد'}`,
+    `تأكيد الملف الشامل: ${v.comprehensive_file_confirmed ? 'نعم' : 'لا'}`,
     '',
   ];
   for (const s of v.students) {
