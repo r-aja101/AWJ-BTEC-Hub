@@ -99,7 +99,12 @@ export default function StudentAssignment() {
         {assignment.isError || subs.isError ? (
           <ErrorState className="mt-8" message="تعذّر تحميل الواجب." onRetry={() => { void assignment.refetch(); void subs.refetch(); }} />
         ) : ready && a.kind === 'activity' ? (
-          <StudentActivity a={extension.data ? { ...a, due_at: extension.data } : a} submissions={subs.data} />
+          <StudentActivity
+            a={extension.data ? { ...a, due_at: extension.data } : a}
+            taskId={a.tasks[0]?.id ?? null}
+            userId={profile!.id}
+            submissions={subs.data}
+          />
         ) : ready ? (
           <Workspace
             key={a.id}
@@ -211,6 +216,10 @@ function Workspace({
         ),
       );
     } catch (e) {
+      console.error('[AWJ] pre-submit check failed', {
+        assignmentId: a.id,
+        message: e instanceof Error ? e.message : String(e),
+      });
       const m = submitErrorMessage(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? ''));
       setErrors(m.field ? { [m.field]: m.text } : { form: m.text });
     } finally {
@@ -221,32 +230,48 @@ function Workspace({
   async function submit() {
     const done = readyFiles();
     setBusy(true);
-    const { data, error } = await supabase!.rpc('submit_assignment', {
-      p_assignment: a.id,
-      p_files: done.map((x) => ({
-        task_id: x.taskId, path: x.path, file_name: x.name.slice(0, 200), sha256: x.sha, extracted_text: x.text ?? null, unreadable: x.unreadable ?? null, dhash: x.dhash ?? null,
-      })),
-      p_answers: answerList(),
-      p_confirmed: confirmed,
-      p_declared: declared,
-    });
-    setBusy(false);
-    setReport(null);
-    if (error) {
-      const m = submitErrorMessage(error.message);
+    try {
+      const { data, error } = await supabase!.rpc('submit_assignment', {
+        p_assignment: a.id,
+        p_files: done.map((x) => ({
+          task_id: x.taskId, path: x.path, file_name: x.name.slice(0, 200), sha256: x.sha, extracted_text: x.text ?? null, unreadable: x.unreadable ?? null, dhash: x.dhash ?? null,
+        })),
+        p_answers: answerList(),
+        p_confirmed: confirmed,
+        p_declared: declared,
+      });
+      setReport(null);
+      if (error) {
+        console.error('[AWJ] submit_assignment failed', {
+          assignmentId: a.id,
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        });
+        const m = submitErrorMessage(error.message);
+        setErrors(m.field ? { [m.field]: m.text } : { form: m.text });
+        return;
+      }
+      const version = (data as { version: number }).version;
+      setJustSubmitted(version);
+      setConfirmed([]);
+      setDeclared(false);
+      setComposing(false);
+      uploads.reset();
+      toast({ title: '✓ وصل للأستاذ' });
+      await queryClient.invalidateQueries({ queryKey: ['submissions', a.id] });
+      void queryClient.invalidateQueries({ queryKey: ['student-latest'] });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (cause) {
+      console.error('[AWJ] submit_assignment request failed', {
+        assignmentId: a.id,
+        message: cause instanceof Error ? cause.message : String(cause),
+      });
+      const m = submitErrorMessage(cause instanceof Error ? cause.message : String(cause));
       setErrors(m.field ? { [m.field]: m.text } : { form: m.text });
-      return;
+    } finally {
+      setBusy(false);
     }
-    const version = (data as { version: number }).version;
-    setJustSubmitted(version);
-    setConfirmed([]);
-    setDeclared(false);
-    setComposing(false);
-    uploads.reset();
-    toast({ title: '✓ وصل للأستاذ' });
-    await queryClient.invalidateQueries({ queryKey: ['submissions', a.id] });
-    void queryClient.invalidateQueries({ queryKey: ['student-latest'] });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   const shownAnswers = latest?.answers ?? [];

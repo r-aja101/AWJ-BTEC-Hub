@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { uploadErrorMessage } from '@/lib/submissions';
 
 /** What /q/:token shows (from the qr_open RPC). */
 export interface QrInfo {
@@ -47,6 +48,8 @@ export async function submitByQr(token: string, task: string, files: { path: str
 }
 
 export function qrErrorMessage(message: string): string {
+  if (message.includes('STORAGE_UPLOAD_')) return uploadErrorMessage(new Error(message));
+  if (/network|failed to fetch|timeout/i.test(message)) return 'انقطع الاتصال أثناء التسليم. تحقق من الإنترنت ثم أعد المحاولة.';
   if (message.includes('AWJ_QR_NOT_FOUND')) return 'هذا الرمز غير صالح أو الواجب لم يُنشر.';
   if (message.includes('AWJ_NOT_STUDENT')) return 'هذه الصفحة للطلاب فقط.';
   if (message.includes('AWJ_NOT_IN_CLASS') || message.includes('AWJ_FORBIDDEN')) return 'أنت لست في هذا الصف.';
@@ -58,5 +61,8 @@ export function qrErrorMessage(message: string): string {
   if (message.includes('AWJ_INVALID_FILE') || message.includes('AWJ_FILE_TOO_LARGE')) return 'تعذّر قبول الصورة، صوّرها مرة أخرى.';
   if (message.includes('AWJ_INVALID_NOTE')) return 'التعليق طويل، اختصره.';
   if (message.includes('AWJ_INVALID_TASK')) return 'المهمة غير صحيحة، امسح الرمز مرة أخرى.';
-  return 'تعذّر التسليم، تأكد من الإنترنت وحاول مرة أخرى.';
+  const code = message.match(/AWJ_[A-Z_]+/)?.[0];
+  return code
+    ? `رفض الخادم التسليم (${code}). تحقّق من الشرط المذكور أو أرسل الرمز للأستاذ.`
+    : 'حدث خطأ من الخادم أثناء التسليم. سُجّل السبب التقني في وحدة تحكم المتصفح.';
 }

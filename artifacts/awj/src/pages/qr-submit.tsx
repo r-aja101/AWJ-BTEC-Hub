@@ -18,6 +18,7 @@ import {
   fileProblem,
   newUploadPath,
   sha256Hex,
+  uploadErrorMessage,
   uploadWithProgress,
 } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
@@ -118,8 +119,13 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
         return;
       }
       update(key, { status: 'done', progress: 1, path, sha, dhash });
-    } catch {
-      update(key, { status: 'error', error: 'تعذّر الرفع' });
+    } catch (cause) {
+      console.error('[AWJ] QR photo upload failed', {
+        mime: original.type,
+        size: original.size,
+        message: cause instanceof Error ? cause.message : String(cause),
+      });
+      update(key, { status: 'error', error: uploadErrorMessage(cause) });
     }
   }
 
@@ -153,7 +159,9 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
       const ready = photos.filter((p) => p.status === 'done');
       setDone(await submitByQr(token, task, ready.map((p) => ({ path: p.path!, sha256: p.sha!, dhash: p.dhash ?? null })), isActivity ? note : undefined, !isActivity && declared));
     } catch (e) {
-      setError(qrErrorMessage(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? '')));
+      const message = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? '');
+      console.error('[AWJ] submit_by_qr failed', { assignmentId: info.assignment_id, message });
+      setError(qrErrorMessage(message));
     } finally {
       setSending(false);
     }
