@@ -176,6 +176,7 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
   function fail(e: unknown) {
     toast({ title: gradingErrorMessage(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? '')), variant: 'destructive' });
     void queryClient.invalidateQueries({ queryKey: ['grading-overview', a.id] });
+    void queryClient.invalidateQueries({ queryKey: ['assignment-board', a.id] });
   }
 
   async function onMark(criterion: string, verdict: Verdict | null, student: string | null = null) {
@@ -240,6 +241,7 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
       const names = data.recipients.map((r) => r.name);
       toast({ title: `✓ وصل الفيدباك لـ ${names.length > 2 ? `${names.length} طلاب` : names.join(' و') || item.name}` });
       void queryClient.invalidateQueries({ queryKey: ['grading-overview', a.id] });
+      void queryClient.invalidateQueries({ queryKey: ['assignment-board', a.id] });
       void queryClient.invalidateQueries({ queryKey: ['grading', sub] });
       void queryClient.invalidateQueries({ queryKey: ['radar'] });
       return true;

@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { Link, Redirect, useParams } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, ChevronDown, ClipboardCheck, Pencil, QrCode } from 'lucide-react';
+import { ArrowRight, ChevronDown, Pencil, QrCode } from 'lucide-react';
 import { MoreToggle } from '@/components/shared/MoreToggle';
-import { fetchOverview } from '@/lib/grading';
+import { boardKey, fetchBoard } from '@/lib/board';
+import { useRealtimeInserts } from '@/lib/notifications';
+import { BoardStats } from '@/components/assignment/BoardStats';
+import { SubmissionsBox } from '@/components/assignment/SubmissionsBox';
 import { cn } from '@/lib/utils';
 import { AppHeader, PageShell } from '@/components/shared';
 import { ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
@@ -17,8 +20,9 @@ import { homePathFor, isActive } from '@/lib/auth';
 import { ASSIGNMENT_FULL_SELECT, sortAssignment, type AssignmentFull } from '@/lib/assignments';
 
 /**
- * Teacher assignment page (/t/assignments/:id): one main action ("ابدأ التصحيح"), the rest under
- * "المزيد"; then who submitted, similarity (when any), and the assignment text folded.
+ * Teacher assignment page (/t/assignments/:id), top to bottom: numbers (assignment_board), the live
+ * submissions box with the one main action "ابدأ التصحيح", then the full table, similarity (when any),
+ * and the assignment text folded; the other actions sit under "المزيد".
  */
 export default function AssignmentPage() {
   const as = 'teacher' as const;
@@ -38,8 +42,10 @@ export default function AssignmentPage() {
     },
   });
 
-  const overview = useQuery({ queryKey: ['grading-overview', id], enabled: q.data?.kind === 'official' && q.data.status === 'published', queryFn: () => fetchOverview(id) });
-  const waiting = overview.data?.filter((x) => !x.sent).length;
+  const live = q.data?.kind === 'official' && q.data.status === 'published';
+  const board = useQuery({ queryKey: boardKey(id), enabled: live, queryFn: () => fetchBoard(id), refetchInterval: 60_000 });
+  // a new version anywhere the teacher can see → refresh the box, the table and the grading state
+  useRealtimeInserts('submissions', [boardKey(id), ['submissions', id], ['grading-overview', id]], live);
   if (profile && !(isActive(profile) && profile.role === as)) return <Redirect to={homePathFor(profile)} replace />;
   const home = '/t';
   if (q.isSuccess && !q.data) return <Redirect to={home} replace />;
@@ -65,10 +71,6 @@ export default function AssignmentPage() {
               <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
                 <h1 data-testid="text-assignment-title" dir="auto" className="min-w-0 break-words font-display text-2xl font-bold sm:text-3xl">{a.title}</h1>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link href={`/t/assignments/${a.id}/grade`} data-testid="link-start-grading" className={btn({ size: 'md' })}>
-                    <ClipboardCheck className="h-4 w-4" />
-                    ابدأ التصحيح
-                  </Link>
                   <MoreToggle testId="button-assignment-more" panelClassName="justify-end">
                     <Link href={`/t/assignments/${a.id}/qr`} data-testid="link-qr-print" className={btn({ variant: 'outline', size: 'sm' })}>
                       <QrCode className="h-4 w-4" />
@@ -82,25 +84,22 @@ export default function AssignmentPage() {
                   </MoreToggle>
                 </div>
               </div>
-              {waiting !== undefined && (
-                <p data-testid="text-waiting-grade" className="mt-2 text-sm text-muted-foreground">
-                  {waiting > 0 ? (
-                    <>
-                      ينتظرون تصحيحك: <span className="num font-semibold text-foreground">{waiting}</span>
-                    </>
-                  ) : overview.data!.length > 0 ? (
-                    'صحّحت كل التسليمات ✓'
-                  ) : (
-                    'لم يسلّم أحد بعد.'
-                  )}
-                </p>
-              )}
             </>
           ) : (
             <div className="mt-3 h-9 w-64 animate-pulse rounded-lg bg-card" />
           )}
         </div>
         <div className="mt-8 flex flex-col gap-6 animate-rise" style={{ animationDelay: '60ms' }}>
+          {board.isError ? (
+            <ErrorState message="تعذّر تحميل أرقام الواجب." onRetry={() => void board.refetch()} />
+          ) : board.data && a ? (
+            <>
+              <BoardStats board={board.data} />
+              <SubmissionsBox assignmentId={a.id} board={board.data} />
+            </>
+          ) : (
+            (!a || live) && <LoadingBlock height="h-48" />
+          )}
           {a && <SubmissionsTable a={a} />}
           {a && <SimilarityCard assignmentId={a.id} />}
           {q.isError ? <ErrorState message="تعذّر تحميل الواجب." onRetry={() => void q.refetch()} /> : a ? <FoldedAssignment a={a} /> : <LoadingBlock height="h-72" />}
