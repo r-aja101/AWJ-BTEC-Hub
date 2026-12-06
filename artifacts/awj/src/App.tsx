@@ -27,6 +27,9 @@ const QrSubmit = lazy(() => import('@/pages/qr-submit'));
 const ActivityPage = lazy(() => import('@/pages/activity'));
 const StudentAssignment = lazy(() => import('@/pages/student-assignment'));
 const ProfilePage = lazy(() => import('@/pages/profile'));
+const TeacherWork = lazy(() => import('@/pages/teacher-work'));
+const StudentResults = lazy(() => import('@/pages/student-results'));
+const StudentScan = lazy(() => import('@/pages/student-scan'));
 import {
   Route,
   Switch,
@@ -69,6 +72,34 @@ function Router() {
         </Route>
         <Route path="/t/classes/:id">
           <RequireUser roles={['teacher']}><TeacherClass /></RequireUser>
+        </Route>
+        {/* Sidebar destinations (pick an assignment, then the existing page does the work) */}
+        <Route path="/t/assignments">
+          <RequireUser roles={['teacher']}><TeacherWork mode="all" /></RequireUser>
+        </Route>
+        <Route path="/t/activities">
+          <RequireUser roles={['teacher']}><TeacherWork mode="activities" /></RequireUser>
+        </Route>
+        <Route path="/t/grade">
+          <RequireUser roles={['teacher']}><TeacherWork mode="grade" /></RequireUser>
+        </Route>
+        <Route path="/t/scan">
+          <RequireUser roles={['teacher']}><TeacherWork mode="scan" /></RequireUser>
+        </Route>
+        <Route path="/t/similarity">
+          <RequireUser roles={['teacher']}><TeacherWork mode="similarity" /></RequireUser>
+        </Route>
+        <Route path="/t/export">
+          <RequireUser roles={['teacher']}><TeacherWork mode="export" /></RequireUser>
+        </Route>
+        <Route path="/t/sample">
+          <RequireUser roles={['teacher']}><TeacherWork mode="sample" /></RequireUser>
+        </Route>
+        <Route path="/s/results">
+          <RequireUser roles={['student']}><StudentResults /></RequireUser>
+        </Route>
+        <Route path="/s/scan">
+          <RequireUser roles={['student']}><StudentScan /></RequireUser>
         </Route>
         <Route path="/t/assignments/new">
           <RequireUser roles={['teacher']}><AssignmentEditor /></RequireUser>

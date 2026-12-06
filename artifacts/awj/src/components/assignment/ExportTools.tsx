@@ -9,8 +9,11 @@ import { btn } from '@/components/shared/kit';
 
 const toolBtn = btn({ variant: 'outline', size: 'sm' });
 
-/** "📥 تصدير Excel" + "📦 عينة للمقيّم" on the teacher assignment page (official work only). */
-export function ExportTools({ assignmentId }: { assignmentId: string }) {
+/**
+ * "📥 تصدير Excel" + "📦 عينة للمقيّم" (official work only): on the assignment page, and one of them
+ * per row on the report pages (/t/export, /t/sample) via `only`.
+ */
+export function ExportTools({ assignmentId, only }: { assignmentId: string; only?: 'excel' | 'sample' }) {
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const [sampleOpen, setSampleOpen] = useState(false);
@@ -28,13 +31,17 @@ export function ExportTools({ assignmentId }: { assignmentId: string }) {
 
   return (
     <>
-      <button type="button" onClick={excel} disabled={busy} data-testid="button-export-excel" className={toolBtn}>
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-        📥 تصدير Excel
-      </button>
-      <button type="button" onClick={() => setSampleOpen(true)} data-testid="button-export-sample" className={toolBtn}>
-        📦 عينة للمقيّم
-      </button>
+      {only !== 'sample' && (
+        <button type="button" onClick={excel} disabled={busy} data-testid="button-export-excel" className={toolBtn}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          📥 تصدير Excel
+        </button>
+      )}
+      {only !== 'excel' && (
+        <button type="button" onClick={() => setSampleOpen(true)} data-testid="button-export-sample" className={toolBtn}>
+          📦 عينة للمقيّم
+        </button>
+      )}
       <Dialog open={sampleOpen} onOpenChange={setSampleOpen}>
         <DialogContent dir="rtl" className="max-w-md rounded-2xl border-card-border bg-card text-start [&>button]:left-4 [&>button]:right-auto">
           <DialogHeader className="text-start sm:text-start">

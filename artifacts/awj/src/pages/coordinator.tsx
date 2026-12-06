@@ -172,7 +172,7 @@ export default function CoordinatorHome() {
       </section>
 
       {/* School code + signup link */}
-      <section className="mt-12 rounded-2xl border border-primary/30 bg-gradient-to-bl from-primary/15 via-card to-card p-6 sm:p-8 animate-rise" style={{ animationDelay: '60ms' }}>
+      <section id="school-code" className="mt-12 scroll-mt-6 rounded-2xl border border-primary/30 bg-gradient-to-bl from-primary/15 via-card to-card p-6 sm:p-8 animate-rise" style={{ animationDelay: '60ms' }}>
         <div className="text-sm text-muted-foreground">كود {school?.name}</div>
         <div className="mt-2 flex flex-wrap items-center gap-4">
           <div dir="ltr" data-testid="text-school-code" className="font-display text-5xl font-bold tracking-[0.25em] sm:text-6xl">

@@ -9,10 +9,11 @@ import { supabase } from '@/lib/supabase';
 import { SCHOOL_CODE_PATTERN, homePathFor, isActive, normalizeSchoolCode } from '@/lib/auth';
 import { awjErrorCode, type JoinResult, type MyClass } from '@/lib/classes';
 import { cn } from '@/lib/utils';
+import { fetchLatestResults, fetchStudentWork, myResultsKey, studentWorkKey } from '@/lib/nav-data';
 import { EmptyState, ErrorState, LoadingBlock, Tag } from '@/components/shared/kit';
 import { AssignmentCard } from '@/components/assignment/AssignmentCard';
 import { studentStatus } from '@/lib/submissions';
-import { fetchMyResults, RESULT_LABEL, RESULT_TONE } from '@/lib/grading';
+import { RESULT_LABEL, RESULT_TONE } from '@/lib/grading';
 
 /** Student home for now (/s/join): join a class by its code + "صفوفي". */
 export default function StudentJoin() {
@@ -41,18 +42,10 @@ export default function StudentJoin() {
   });
 
   const assignments = useQuery({
-    queryKey: ['student-assignments', profile?.id],
+    queryKey: studentWorkKey(profile?.id),
     enabled: !!profile?.id,
     refetchInterval: 30_000,
-    queryFn: async () => {
-      const { data, error: e } = await supabase!
-        .from('assignments')
-        .select('id,title,due_at,status,allow_late,kind,classes(name)')
-        .eq('status', 'published')
-        .order('due_at', { ascending: true });
-      if (e) throw e;
-      return (data ?? []) as unknown as { id: string; title: string; due_at: string; status: 'published'; allow_late: boolean; kind: 'official' | 'activity'; classes: { name: string } | null }[];
-    },
+    queryFn: fetchStudentWork,
   });
 
   // Deadline extensions for me / my group (RLS limits what we see).
@@ -81,10 +74,10 @@ export default function StudentJoin() {
 
   // Sent feedback (nothing shows before the teacher sends it).
   const results = useQuery({
-    queryKey: ['my-results', 'all', profile?.id],
+    queryKey: myResultsKey(profile?.id),
     enabled: !!profile?.id,
     refetchInterval: 30_000,
-    queryFn: async () => new Map((await fetchMyResults()).filter((r) => r.is_latest).map((r) => [r.assignment_id, r])),
+    queryFn: fetchLatestResults,
   });
 
   const join = useMutation({
@@ -184,7 +177,7 @@ export default function StudentJoin() {
         </section>
       )}
 
-      <section className="mt-8 rounded-2xl border border-card-border bg-card/60 p-5 sm:p-6 animate-rise" style={{ animationDelay: '60ms' }}>
+      <section id="join-class" className="mt-8 scroll-mt-6 rounded-2xl border border-card-border bg-card/60 p-5 sm:p-6 animate-rise" style={{ animationDelay: '60ms' }}>
         <h2 data-testid="text-join-title" className="font-display text-lg font-semibold">انضم لصف</h2>
         <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-3">
           <label htmlFor="class-code" className="sr-only">كود الصف</label>

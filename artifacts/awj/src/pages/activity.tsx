@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, Redirect, useParams } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import QRCode from 'qrcode';
-import { ArrowRight, Check, Loader2, MessageCircle, Pencil, Printer, X } from 'lucide-react';
+import { ArrowRight, Check, Loader2, MessageCircle, Pencil, Printer } from 'lucide-react';
 import { AppHeader, PageShell, ProgressBar } from '@/components/shared';
 import { ActivityForm } from '@/components/activity/NewWorkDialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -19,10 +18,10 @@ import {
   type ActivityCard,
 } from '@/lib/activities';
 import { useRealtimeInserts } from '@/lib/notifications';
-import { qrLink } from '@/lib/qr';
 import { formatShort, signedUrls } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import { EmptyState, btn } from '@/components/shared/kit';
+import { QrScreen } from '@/components/shared/QrScreen';
 
 /** Teacher class-activity page (/t/activities/:id): live photo grid, quick ✅ / 💬, who has not submitted. */
 export default function ActivityPage() {
@@ -32,6 +31,7 @@ export default function ActivityPage() {
   const board = useQuery({ queryKey: key, queryFn: () => fetchActivityBoard(id), refetchInterval: 20_000, retry: false });
   useRealtimeInserts('submissions', [key], !!board.data);
   const [screen, setScreen] = useState(false);
+  const closeScreen = useCallback(() => setScreen(false), []);
   const [editing, setEditing] = useState(false);
   const [commenting, setCommenting] = useState<ActivityCard | null>(null);
 
@@ -124,7 +124,18 @@ export default function ActivityPage() {
             </aside>
           </div>
 
-          {screen && <QrScreen board={b} onClose={() => setScreen(false)} />}
+          {screen && (
+            <QrScreen
+              token={b.qr_token}
+              title={b.title}
+              onClose={closeScreen}
+              footer={
+                <div className="font-display text-[min(5vw,4.5vh)] font-bold" data-testid="text-qr-counter">
+                  سلّم <span className="num text-[#9D00FF]">{b.submitted}</span> من <span className="num">{b.total}</span>
+                </div>
+              }
+            />
+          )}
 
           <Dialog open={editing} onOpenChange={setEditing}>
             <DialogContent className="max-w-md">
@@ -262,41 +273,5 @@ function CommentDialog({ card, activityId, onClose }: { card: ActivityCard | nul
         </button>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Fullscreen QR for the projector, with a live "سلّم X من Y" counter. */
-function QrScreen({ board, onClose }: { board: ActivityBoard; onClose: () => void }) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void QRCode.toDataURL(qrLink(board.qr_token), { width: 1024, margin: 1, errorCorrectionLevel: 'M' }).then((u) => alive && setSrc(u));
-    return () => {
-      alive = false;
-    };
-  }, [board.qr_token]);
-  useEffect(() => {
-    const el = document.documentElement;
-    if (el.requestFullscreen && !document.fullscreenElement) void el.requestFullscreen().catch(() => undefined);
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    };
-  }, [onClose]);
-
-  return (
-    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-[3vh] bg-white p-6 text-center text-black" data-testid="qr-screen" role="dialog" aria-label="رمز QR">
-      <button type="button" onClick={onClose} aria-label="إغلاق" data-testid="button-close-qr" className="absolute end-4 top-4 flex h-12 w-12 items-center justify-center rounded-full bg-neutral-100 hover:bg-neutral-200">
-        <X className="h-6 w-6" />
-      </button>
-      <h1 dir="auto" className="font-display text-[min(6vw,5vh)] font-bold leading-tight">{board.title}</h1>
-      {src ? <img src={src} alt="رمز QR للتسليم" className="aspect-square h-[62vh] max-w-[90vw] object-contain" /> : <div className="aspect-square h-[62vh] bg-neutral-100" />}
-      <div className="font-display text-[min(5vw,4.5vh)] font-bold" data-testid="text-qr-counter">
-        سلّم <span className="num text-[#9D00FF]">{board.submitted}</span> من <span className="num">{board.total}</span>
-      </div>
-      <div className="text-[min(3vw,2.5vh)] text-neutral-600">امسح بكاميرا جوالك، صوّر، وسلّم</div>
-    </div>
   );
 }

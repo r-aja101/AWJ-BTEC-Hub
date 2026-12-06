@@ -2,7 +2,28 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import * as Drawer from '@radix-ui/react-dialog';
-import { House, LogOut, Menu, Plus, School, UserCheck, Users, X, type LucideIcon } from 'lucide-react';
+import {
+  Award,
+  Building2,
+  ChevronDown,
+  ClipboardCheck,
+  Columns2,
+  FileSpreadsheet,
+  House,
+  ListChecks,
+  LogOut,
+  Menu,
+  Package,
+  Plus,
+  QrCode,
+  ScanLine,
+  School,
+  UserCheck,
+  Users,
+  X,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
 import { useAuth } from '@/contexts/auth';
 import { ROLE_LABELS, isActive, type UserRole } from '@/lib/auth';
 import { fetchRadar, worstPerOwner } from '@/lib/radar';
@@ -10,10 +31,14 @@ import {
   RADAR_CLASS_KEY,
   fetchSchoolMembers,
   fetchTeacherClasses,
+  fetchTeacherWork,
+  isOfficialPublished,
   isPendingMember,
   onRadarClassChange,
   schoolMembersKey,
   teacherClassesKey,
+  teacherWorkKey,
+  useWorkCounts,
 } from '@/lib/nav-data';
 import { cn } from '@/lib/utils';
 import { NewWorkButton } from '@/components/activity/NewWorkDialog';
@@ -136,6 +161,7 @@ function SidebarBody({ role, onSelect }: { role: UserRole; onSelect?: () => void
   const { profile, school, signOut } = useAuth();
   const [location, navigate] = useLocation();
   const groups = useNavGroups(role);
+  const { collapsed, toggleGroup } = useCollapsed();
 
   function go(item: NavLinkItem) {
     onSelect?.();
@@ -171,32 +197,51 @@ function SidebarBody({ role, onSelect }: { role: UserRole; onSelect?: () => void
       </div>
 
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-        {groups.map((g) => (
-          <div key={g.title} className="mt-4 first:mt-0">
-            <div className="px-3 pb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground/70">{g.title}</div>
-            <ul className="flex flex-col gap-0.5">
-              {g.items.map((item) => (
-                <li key={item.key}>
-                  {'render' in item ? (
-                    item.render(onSelect)
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => go(item)}
-                      data-testid={`nav-${item.key}`}
-                      aria-current={item.active?.(location) ? 'page' : undefined}
-                      className={navItemClass(!!item.active?.(location))}
-                    >
-                      <item.icon className="h-[18px] w-[18px] shrink-0" />
-                      {item.label}
-                      {item.count && <NavCount value={item.count.value} tone={item.count.tone} label={item.count.label} />}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+        {groups.map((g) => {
+          const hasActive = g.items.some((i) => !('render' in i) && i.active?.(location));
+          const open = hasActive || !collapsed.has(g.title);
+          return (
+            <div key={g.title} className="mt-3 first:mt-0">
+              <button
+                type="button"
+                onClick={() => !hasActive && toggleGroup(g.title)}
+                aria-expanded={open}
+                aria-disabled={hasActive || undefined}
+                data-testid={`nav-group-${g.title}`}
+                className={cn(
+                  'flex h-8 w-full items-center justify-between rounded-lg px-3 text-[11px] font-semibold tracking-wide text-muted-foreground/70',
+                  !hasActive && 'hover:text-muted-foreground',
+                )}
+              >
+                {g.title}
+                <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', !open && 'rotate-90')} />
+              </button>
+              {open && (
+                <ul className="flex flex-col gap-0.5">
+                  {g.items.map((item) => (
+                    <li key={item.key}>
+                      {'render' in item ? (
+                        item.render(onSelect)
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => go(item)}
+                          data-testid={`nav-${item.key}`}
+                          aria-current={item.active?.(location) ? 'page' : undefined}
+                          className={navItemClass(!!item.active?.(location))}
+                        >
+                          <item.icon className="h-[18px] w-[18px] shrink-0" />
+                          {item.label}
+                          {item.count && <NavCount value={item.count.value} tone={item.count.tone} label={item.count.label} />}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
       </nav>
 
       <div className="border-t border-border p-3">
@@ -227,7 +272,35 @@ function SidebarBody({ role, onSelect }: { role: UserRole; onSelect?: () => void
   );
 }
 
-/** Only pages that exist today. Counters reuse the pages' own queries (same keys). */
+/** Collapsed section titles, remembered per browser. The section of the current page always stays open. */
+const COLLAPSED_KEY = 'awj.nav.collapsed';
+function useCollapsed() {
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  function toggleGroup(title: string) {
+    setCollapsed((s) => {
+      const n = new Set(s);
+      if (n.has(title)) n.delete(title);
+      else n.add(title);
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...n]));
+      return n;
+    });
+  }
+  return { collapsed, toggleGroup };
+}
+
+const exact = (...paths: string[]) => (p: string) => paths.includes(p);
+
+/**
+ * One place per feature. Only features that exist today are listed.
+ * Add when built (parts 2–4): teacher «إعادة التسليم», «الإعلانات», «القضايا», «سجل التعديلات»;
+ * student «اعتراضاتي»; coordinator «القضايا», «الاعتراضات», «سجل التعديلات», «سياسات المدرسة».
+ */
 function useNavGroups(role: UserRole): NavGroup[] {
   const { profile, school } = useAuth();
   const isTeacher = role === 'teacher';
@@ -250,6 +323,10 @@ function useNavGroups(role: UserRole): NavGroup[] {
   });
   const red = radar.data ? worstPerOwner(radar.data.rows).red : undefined;
 
+  // Teacher: "waiting for grading" + "open similarity pairs" over all published official work.
+  const work = useQuery({ queryKey: teacherWorkKey(profile?.id), enabled: isTeacher && !!profile?.id, queryFn: fetchTeacherWork, refetchInterval: 60_000 });
+  const counts = useWorkCounts((work.data ?? []).filter(isOfficialPublished).map((w) => w.id), isTeacher);
+
   // Coordinator: pending approvals.
   const members = useQuery({
     queryKey: schoolMembersKey(school?.id),
@@ -264,20 +341,23 @@ function useNavGroups(role: UserRole): NavGroup[] {
       {
         title: 'العمل اليومي',
         items: [
+          { key: 'home', label: 'الرئيسية', icon: House, href: '/t', active: exact('/t'), count: { value: red, tone: 'red', label: 'يحتاجونك' } },
           {
-            key: 'home',
-            label: 'الرئيسية',
-            icon: House,
-            href: '/t',
-            active: (p) => p === '/t' || p.startsWith('/t/assignments') || p.startsWith('/t/activities'),
-            count: { value: red, tone: 'red', label: 'يحتاجونك' },
+            key: 'grade',
+            label: 'التصحيح السريع',
+            icon: ClipboardCheck,
+            href: '/t/grade',
+            active: (p) => p === '/t/grade' || /^\/t\/assignments\/[^/]+\/grade$/.test(p),
+            count: { value: counts.waitingTotal, tone: 'yellow', label: 'ينتظرون تصحيحك' },
           },
+          { key: 'scan', label: 'امسح وسلّم', icon: QrCode, href: '/t/scan', active: (p) => p === '/t/scan' || /^\/t\/assignments\/[^/]+\/qr$/.test(p) },
+          { key: 'activities', label: 'الأنشطة الصفية', icon: Zap, href: '/t/activities', active: (p) => p.startsWith('/t/activities') },
         ],
       },
       {
-        title: 'الإعداد',
+        title: 'الواجبات',
         items: [
-          { key: 'classes', label: 'صفوفي', icon: Users, href: '/t', section: 'my-classes', active: (p) => p.startsWith('/t/classes') },
+          { key: 'all', label: 'كل الواجبات', icon: ListChecks, href: '/t/assignments', active: (p) => p === '/t/assignments' || /^\/t\/assignments\/[^/]+(\/edit)?$/.test(p) },
           {
             key: 'new',
             // The dialog opens over the drawer; the drawer closes once a choice navigates.
@@ -287,19 +367,38 @@ function useNavGroups(role: UserRole): NavGroup[] {
                   classes={list}
                   classId={radarClass}
                   renderTrigger={(open) => (
-                    <button
-                      type="button"
-                      data-testid="nav-new"
-                      onClick={open}
-                      className={navItemClass(false)}
-                    >
+                    <button type="button" data-testid="nav-new" onClick={open} className={navItemClass(false)}>
                       <Plus className="h-[18px] w-[18px] shrink-0" />
-                      جديد
+                      مهمة جديدة
                     </button>
                   )}
                 />
               ) : null,
           },
+        ],
+      },
+      {
+        title: 'الصفوف',
+        items: [{ key: 'classes', label: 'صفوفي', icon: Users, href: '/t', section: 'my-classes', active: (p) => p.startsWith('/t/classes') }],
+      },
+      {
+        title: 'المصداقية',
+        items: [
+          {
+            key: 'similarity',
+            label: 'التشابه',
+            icon: Columns2,
+            href: '/t/similarity',
+            active: (p) => p === '/t/similarity' || /^\/t\/assignments\/[^/]+\/similarity$/.test(p),
+            count: { value: counts.openPairsTotal, tone: 'red', label: 'تشابه مفتوح' },
+          },
+        ],
+      },
+      {
+        title: 'التقارير',
+        items: [
+          { key: 'export', label: 'تصدير العلامات', icon: FileSpreadsheet, href: '/t/export', active: exact('/t/export') },
+          { key: 'sample', label: 'عينة المقيّم الخارجي', icon: Package, href: '/t/sample', active: exact('/t/sample') },
         ],
       },
     ];
@@ -310,9 +409,11 @@ function useNavGroups(role: UserRole): NavGroup[] {
       {
         title: 'دراستي',
         items: [
-          { key: 'home', label: 'الرئيسية', icon: House, href: '/s/join', active: (p) => p === '/s/join' || p.startsWith('/s/assignments') },
+          { key: 'home', label: 'واجباتي', icon: House, href: '/s/join', active: (p) => p === '/s/join' || p.startsWith('/s/assignments') },
+          { key: 'scan', label: 'امسح وسلّم', icon: ScanLine, href: '/s/scan', active: exact('/s/scan') },
+          { key: 'results', label: 'نتائجي', icon: Award, href: '/s/results', active: exact('/s/results') },
           { key: 'notifications', render: (onSelect) => (profile ? <NotificationBell userId={profile.id} variant="item" onNavigate={onSelect} /> : null) },
-          { key: 'classes', label: 'صفوفي', icon: Users, href: '/s/join', section: 'my-classes' },
+          { key: 'classes', label: 'صفوفي', icon: Users, href: '/s/join', section: 'join-class' },
         ],
       },
     ];
@@ -322,10 +423,14 @@ function useNavGroups(role: UserRole): NavGroup[] {
     {
       title: 'الإدارة',
       items: [
-        { key: 'home', label: 'الرئيسية', icon: House, href: '/coordinator', active: (p) => p === '/coordinator' },
-        { key: 'pending', label: 'بانتظار الاعتماد', icon: UserCheck, href: '/coordinator', section: 'pending', count: { value: pending, tone: 'yellow', label: 'طلب' } },
+        { key: 'home', label: 'الرئيسية', icon: House, href: '/coordinator', active: exact('/coordinator') },
         { key: 'users', label: 'المستخدمون', icon: Users, href: '/coordinator', section: 'users' },
+        { key: 'pending', label: 'بانتظار الاعتماد', icon: UserCheck, href: '/coordinator', section: 'pending', count: { value: pending, tone: 'yellow', label: 'طلب' } },
       ],
+    },
+    {
+      title: 'الإعداد',
+      items: [{ key: 'school', label: 'بيانات المدرسة وكودها', icon: Building2, href: '/coordinator', section: 'school-code' }],
     },
   ];
 }
