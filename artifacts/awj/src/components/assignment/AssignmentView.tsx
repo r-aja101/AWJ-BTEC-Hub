@@ -4,6 +4,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
 import { FILES_BUCKET, VERB_LABELS, formatDue, timeLeft, type AssignmentFull, type CriterionLevel } from '@/lib/assignments';
 import { cn } from '@/lib/utils';
+import { btn } from '@/components/shared/kit';
 
 const LEVEL_CHIP: Record<CriterionLevel, string> = {
   P: 'bg-status-green-soft text-status-green',
@@ -103,7 +104,7 @@ function FileButton({ path, name }: { path: string; name: string }) {
       onClick={() => void open()}
       disabled={loading}
       data-testid="button-download-file"
-      className="inline-flex h-10 items-center gap-2 rounded-xl border border-border px-3 text-sm transition-colors hover:border-primary/60 disabled:opacity-60"
+      className={btn({ variant: 'outline', size: 'sm' })}
     >
       <FileText className="h-4 w-4 text-primary" />
       <span dir="auto" className="max-w-[12rem] truncate">{name}</span>

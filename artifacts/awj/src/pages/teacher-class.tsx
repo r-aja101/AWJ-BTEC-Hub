@@ -24,6 +24,7 @@ import { supabase } from '@/lib/supabase';
 import { displayLoginId, homePathFor, isActive } from '@/lib/auth';
 import { MAX_GROUPS, classJoinLink, suggestedGroupCount, type ClassRow, type GroupRow, type MemberRow } from '@/lib/classes';
 import { cn } from '@/lib/utils';
+import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 
 const NO_GROUP = '';
 
@@ -152,11 +153,11 @@ export default function TeacherClass() {
           {cls && <NewWorkButton classes={[{ id: cls.id, name: cls.name }]} classId={cls.id} size="md" />}
         </div>
         {assignments.isLoading ? (
-          <div className="h-20 animate-pulse rounded-2xl bg-card" />
+          <LoadingBlock height="h-20" />
+        ) : assignments.isError ? (
+          <ErrorState onRetry={() => void assignments.refetch()} />
         ) : (assignments.data ?? []).length === 0 ? (
-          <div data-testid="text-no-assignments" className="rounded-2xl border border-dashed border-border p-8 text-center text-muted-foreground">
-            لا واجبات بعد
-          </div>
+          <EmptyState icon="📋" title="لا واجبات بعد" hint="اضغط «+ جديد» لإنشاء مهمة رسمية بمعايير، أو نشاط صفي سريع." data-testid="text-no-assignments" />
         ) : (
           <div className="grid gap-2 md:grid-cols-2">
             {assignments.data!.map((a) => (
@@ -195,7 +196,7 @@ export default function TeacherClass() {
                 onClick={onDistribute}
                 disabled={distribute.isPending}
                 data-testid="button-auto-group"
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+                className={btn({ size: 'md' })}
               >
                 <Shuffle className="h-4 w-4" />
                 وزّع تلقائياً
@@ -205,11 +206,11 @@ export default function TeacherClass() {
         </div>
 
         {q.isLoading ? (
-          <div className="h-40 animate-pulse rounded-2xl bg-card" />
+          <LoadingBlock height="h-40" />
+        ) : q.isError ? (
+          <ErrorState onRetry={() => void q.refetch()} />
         ) : members.length === 0 ? (
-          <div data-testid="text-no-students" className="rounded-2xl border border-dashed border-border p-10 text-center text-muted-foreground">
-            لم ينضم أحد بعد. شارك الكود مع طلابك.
-          </div>
+          <EmptyState icon="🎒" title="لم ينضم أحد بعد" hint="شارك كود الصف أو رابطه مع طلابك على واتساب." data-testid="text-no-students" />
         ) : groups.length === 0 ? (
           <StudentList members={members} />
         ) : (

@@ -32,6 +32,7 @@ import { supabase } from '@/lib/supabase';
 import { homePathFor, isActive } from '@/lib/auth';
 import { ASSIGNMENT_FULL_SELECT, FILES_BUCKET, TASK_LETTERS, sortAssignment, type AssignmentFull } from '@/lib/assignments';
 import { cn } from '@/lib/utils';
+import { EmptyState, LoadingBlock, btn } from '@/components/shared/kit';
 
 type TeacherClass = { id: string; name: string; groups: { count: number }[] };
 
@@ -91,7 +92,7 @@ export default function AssignmentEditor() {
     return (
       <PageShell width="default">
         <AppHeader />
-        <div className="mt-12 h-96 animate-pulse rounded-2xl bg-card" />
+        <LoadingBlock className="mt-12" height="h-96" />
       </PageShell>
     );
   }
@@ -100,12 +101,12 @@ export default function AssignmentEditor() {
     return (
       <PageShell width="default">
         <AppHeader />
-        <div className="mt-12 rounded-2xl border border-dashed border-border p-10 text-center">
-          <p className="text-muted-foreground">أنشئ صفاً أولاً، ثم أضف له واجباً.</p>
-          <Link href="/t" data-testid="link-create-class-first" className="mt-4 inline-flex h-11 items-center rounded-xl bg-primary px-5 font-semibold text-primary-foreground">
-            صفوفي
-          </Link>
-        </div>
+        <EmptyState
+          className="mt-12"
+          icon="🏫"
+          title="أنشئ صفاً أولاً، ثم أضف له واجباً."
+          action={<Link href="/t" data-testid="link-create-class-first" className={btn()}>صفوفي</Link>}
+        />
       </PageShell>
     );
   }
@@ -383,7 +384,7 @@ function EditorForm({
                 onClick={() => void save(false)}
                 disabled={!!busy}
                 data-testid="button-save-draft"
-                className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-border font-medium transition-colors hover:border-primary/60 disabled:opacity-60 sm:flex-none sm:px-6"
+                className={cn(btn({ variant: 'outline', size: 'lg' }), 'flex-1 sm:flex-none sm:px-6')}
               >
                 {busy === 'draft' && <Spinner />}
                 حفظ كمسودة
@@ -392,7 +393,7 @@ function EditorForm({
                 type="submit"
                 disabled={!!busy}
                 data-testid="button-publish"
-                className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+                className={cn(btn({ size: 'lg' }), 'flex-1')}
               >
                 {busy === 'publish' && <Spinner />}
                 {published ? 'حفظ التعديلات' : 'نشر'}

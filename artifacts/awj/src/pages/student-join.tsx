@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase';
 import { SCHOOL_CODE_PATTERN, homePathFor, isActive, normalizeSchoolCode } from '@/lib/auth';
 import { awjErrorCode, type JoinResult, type MyClass } from '@/lib/classes';
 import { cn } from '@/lib/utils';
+import { EmptyState, ErrorState, LoadingBlock, Tag } from '@/components/shared/kit';
 import { AssignmentCard } from '@/components/assignment/AssignmentCard';
 import { studentStatus } from '@/lib/submissions';
 import { fetchMyResults, RESULT_LABEL, RESULT_TONE } from '@/lib/grading';
@@ -125,6 +126,16 @@ export default function StudentJoin() {
         </h1>
       </section>
 
+      {assignments.isLoading && <LoadingBlock rows={2} className="mt-8" height="h-20" />}
+      {(assignments.isError || myClasses.isError) && (
+        <ErrorState className="mt-8" message="تعذّر تحميل واجباتك." onRetry={() => { void assignments.refetch(); void myClasses.refetch(); }} />
+      )}
+      {assignments.isSuccess && assignments.data.length === 0 && list.length > 0 && (
+        <section className="mt-8 animate-rise">
+          <h2 className="mb-3 font-display text-xl font-semibold">واجباتي</h2>
+          <EmptyState icon="📭" title="لا واجبات بعد" hint="سيظهر هنا كل واجب أو نشاط ينشره أستاذك، ويصلك تنبيه." data-testid="empty-assignments" />
+        </section>
+      )}
       {(assignments.data ?? []).length > 0 && (
         <section className="mt-8 animate-rise">
           <h2 className="mb-3 font-display text-xl font-semibold">واجباتي</h2>
@@ -216,9 +227,9 @@ export default function StudentJoin() {
                   </div>
                 </div>
                 {c.group_name && (
-                  <span data-testid={`text-my-group-${c.class_id}`} className="shrink-0 rounded-full bg-primary/15 px-3 py-1 text-xs font-medium text-primary">
+                  <Tag tone="primary" className="shrink-0" data-testid={`text-my-group-${c.class_id}`}>
                     {c.group_name}
-                  </span>
+                  </Tag>
                 )}
               </li>
             ))}

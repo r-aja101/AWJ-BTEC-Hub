@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { activityErrorMessage, saveActivity, todayDueLocal } from '@/lib/activities';
 import { isoToAmmanLocal } from '@/lib/assignments';
 import { cn } from '@/lib/utils';
+import { btn } from '@/components/shared/kit';
 
 interface ClassOption {
   id: string;
@@ -170,7 +171,7 @@ export function ActivityForm({
         type="submit"
         disabled={save.isPending}
         data-testid="button-save-activity"
-        className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+        className={btn({ size: 'lg' })}
       >
         {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
         {initial ? 'احفظ' : 'أنشئ النشاط'}

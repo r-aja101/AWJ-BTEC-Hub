@@ -2,6 +2,7 @@ import { Link, Redirect, useParams } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ClipboardCheck, Pencil, QrCode } from 'lucide-react';
 import { AppHeader, PageShell } from '@/components/shared';
+import { ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 import { AssignmentView } from '@/components/assignment/AssignmentView';
 import { SubmissionsTable } from '@/components/submission/SubmissionsTable';
 import { ExportTools } from '@/components/assignment/ExportTools';
@@ -53,12 +54,12 @@ export default function AssignmentPage() {
           {a ? (
             <>
               <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-                <h1 data-testid="text-assignment-title" dir="auto" className="font-display text-3xl font-bold">{a.title}</h1>
+                <h1 data-testid="text-assignment-title" dir="auto" className="min-w-0 break-words font-display text-2xl font-bold sm:text-3xl">{a.title}</h1>
                 <div className="flex flex-wrap gap-2">
                 <Link
                   href={`/t/assignments/${a.id}/grade`}
                   data-testid="link-start-grading"
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                  className={btn({ size: 'sm' })}
                 >
                   <ClipboardCheck className="h-4 w-4" />
                   ابدأ التصحيح
@@ -66,7 +67,7 @@ export default function AssignmentPage() {
                 <Link
                   href={`/t/assignments/${a.id}/qr`}
                   data-testid="link-qr-print"
-                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium transition-colors hover:border-primary/60"
+                  className={btn({ variant: 'outline', size: 'sm' })}
                 >
                   <QrCode className="h-4 w-4" />
                   🖨️ QR للمشغل
@@ -74,7 +75,7 @@ export default function AssignmentPage() {
                 <Link
                   href={`/t/assignments/${a.id}/edit`}
                   data-testid="link-edit-assignment"
-                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium transition-colors hover:border-primary/60"
+                  className={btn({ variant: 'outline', size: 'sm' })}
                 >
                   <Pencil className="h-4 w-4" />
                   تعديل
@@ -90,7 +91,7 @@ export default function AssignmentPage() {
         <div className="mt-8 flex flex-col gap-6 animate-rise" style={{ animationDelay: '60ms' }}>
           {a && <SimilarityCard assignmentId={a.id} />}
           {a && <SubmissionsTable a={a} />}
-          {a ? <AssignmentView a={a} /> : <div className="h-72 animate-pulse rounded-2xl bg-card" />}
+          {q.isError ? <ErrorState message="تعذّر تحميل الواجب." onRetry={() => void q.refetch()} /> : a ? <AssignmentView a={a} /> : <LoadingBlock height="h-72" />}
         </div>
       </div>
     </PageShell>

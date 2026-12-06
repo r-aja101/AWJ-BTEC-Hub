@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { homePathFor, isActive } from '@/lib/auth';
 import { qrLink } from '@/lib/qr';
 import { cn } from '@/lib/utils';
+import { btn } from '@/components/shared/kit';
 
 interface PrintData {
   id: string;
@@ -87,7 +88,7 @@ export default function QrPrint() {
             onClick={() => window.print()}
             disabled={!a}
             data-testid="button-print"
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+            className={btn({ size: 'md' })}
           >
             <Printer className="h-4 w-4" />
             اطبع

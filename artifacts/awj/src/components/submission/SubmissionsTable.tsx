@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ClipboardCheck, MessageSquarePlus, Users } from 'lucide-react';
 import { StatusBadge, type StatusTone } from '@/components/shared';
+import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/lib/supabase';
 import type { AssignmentFull } from '@/lib/assignments';
@@ -81,18 +82,28 @@ export function SubmissionsTable({ a }: { a: AssignmentFull }) {
   const submitted = rows.filter((r) => r.latest).length;
   const selected = rows.find((r) => r.key === open);
 
-  if (!owners.isSuccess || !subs.isSuccess) return <div className="h-48 animate-pulse rounded-2xl bg-card" />;
+  if (owners.isError || subs.isError) return <ErrorState message="تعذّر تحميل التسليمات." onRetry={() => { void owners.refetch(); void subs.refetch(); }} />;
+  if (!owners.isSuccess || !subs.isSuccess) return <LoadingBlock height="h-48" />;
+
+  function togglePick(id: string, on: boolean) {
+    setPicked((p) => {
+      const n = new Set(p);
+      if (on) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  }
 
   return (
     <section data-testid="section-submissions" className="rounded-2xl border border-card-border bg-card">
-      <div className="flex items-center justify-between gap-3 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
         <h2 className="font-display text-lg font-semibold">التسليمات</h2>
         {picked.size > 0 && (
           <button
             type="button"
             onClick={() => setNoteOpen(true)}
             data-testid="button-bulk-note"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/60 px-3 text-sm font-semibold text-primary hover:bg-primary/10"
+            className={btn({ variant: 'soft', size: 'sm' })}
           >
             <MessageSquarePlus className="h-4 w-4" />
             ملاحظة لـ <span className="num">{picked.size}</span>
@@ -103,11 +114,50 @@ export function SubmissionsTable({ a }: { a: AssignmentFull }) {
         </span>
       </div>
       {rows.length === 0 ? (
-        <p className="border-t border-border p-5 text-sm text-muted-foreground">
-          {isGroup ? 'لا توجد مجموعات في هذا الصف بعد.' : 'لا يوجد طلاب في هذا الصف بعد.'}
-        </p>
+        <div className="border-t border-border p-4">
+          <EmptyState
+            icon={isGroup ? '👥' : '🎒'}
+            title={isGroup ? 'لا توجد مجموعات في هذا الصف بعد.' : 'لا يوجد طلاب في هذا الصف بعد.'}
+            hint={isGroup ? 'وزّع الطلاب على مجموعات من صفحة الصف.' : 'شارك كود الصف مع طلابك من صفحة الصف.'}
+            data-testid="empty-submissions"
+          />
+        </div>
       ) : (
-        <div className="overflow-x-auto border-t border-border">
+        <>
+        {/* Phone: one card per row */}
+        <ul className="flex flex-col divide-y divide-border/60 border-t border-border sm:hidden" data-testid="list-submissions-mobile">
+          {rows.map((r) => (
+            <li key={r.key} data-testid={`card-submission-${r.key}`} className="flex items-start gap-3 p-4">
+              {r.latest ? (
+                <input
+                  type="checkbox"
+                  aria-label={`تحديد ${r.name}`}
+                  checked={picked.has(r.latest.id)}
+                  onChange={(e) => togglePick(r.latest!.id, e.target.checked)}
+                  className="mt-1 h-5 w-5 shrink-0 accent-[hsl(var(--primary))]"
+                />
+              ) : <span className="w-5 shrink-0" />}
+              <button type="button" disabled={!r.latest} onClick={() => r.latest && setOpen(r.key)} className="flex min-w-0 flex-1 flex-col gap-2 text-start">
+                <span className="flex w-full items-center gap-1">
+                  <span dir="auto" className="truncate font-medium">{r.name}</span>
+                  {r.latest && <CheckWarning report={r.latest.check_report} testId={`icon-check-m-${r.key}`} />}
+                  {r.latest && <ChevronLeft className="ms-auto h-4 w-4 shrink-0 text-muted-foreground" />}
+                </span>
+                {r.detail && <span className="line-clamp-1 text-xs text-muted-foreground">{r.detail}</span>}
+                <span className="flex flex-wrap items-center gap-2">
+                  <StatusBadge tone={r.status.tone} label={r.status.label} />
+                  {r.latest && <GradingCell g={grading.get(r.latest.id)} />}
+                </span>
+                {r.latest && (
+                  <span className="text-xs text-muted-foreground">
+                    <span dir="ltr" className="font-display font-bold text-primary">v{r.latest.version}</span> · {formatShort(r.latest.submitted_at)}
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto border-t border-border sm:block">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-muted-foreground">
@@ -136,15 +186,7 @@ export function SubmissionsTable({ a }: { a: AssignmentFull }) {
                         type="checkbox"
                         aria-label={`تحديد ${r.name}`}
                         checked={picked.has(r.latest.id)}
-                        onChange={(e) => {
-                          const id = r.latest!.id;
-                          setPicked((p) => {
-                            const n = new Set(p);
-                            if (e.target.checked) n.add(id);
-                            else n.delete(id);
-                            return n;
-                          });
-                        }}
+                        onChange={(e) => togglePick(r.latest!.id, e.target.checked)}
                         data-testid={`checkbox-row-${r.key}`}
                         className="h-4 w-4 accent-[hsl(var(--primary))]"
                       />
@@ -167,6 +209,7 @@ export function SubmissionsTable({ a }: { a: AssignmentFull }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setOpen(null)}>
@@ -242,7 +285,7 @@ function BulkNoteDialog({ open, onOpenChange, ids, onDone, assignmentId }: { ope
             }
           }}
           data-testid="button-save-bulk-note"
-          className="h-11 rounded-xl bg-primary px-5 font-semibold text-primary-foreground disabled:opacity-50"
+          className={btn({ size: 'md' })}
         >
           أضف الملاحظة
         </button>
@@ -267,7 +310,7 @@ function SubmissionDetail({ a, row, isGroup }: { a: AssignmentFull; row: Row; is
           <Link
             href={`/t/assignments/${a.id}/grade?s=${row.latest!.id}`}
             data-testid="link-grade-this"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:opacity-90"
+            className={btn({ size: 'sm' })}
           >
             <ClipboardCheck className="h-4 w-4" />
             صحّح
@@ -291,8 +334,8 @@ function SubmissionDetail({ a, row, isGroup }: { a: AssignmentFull; row: Row; is
                 data-testid={`button-version-${v.version}`}
                 className={
                   v.id === s.id
-                    ? 'h-8 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground'
-                    : 'h-8 rounded-lg border border-border px-3 text-xs text-muted-foreground hover:text-foreground'
+                    ? btn({ size: 'sm' })
+                    : btn({ variant: 'outline', size: 'sm' })
                 }
               >
                 v{v.version}

@@ -35,6 +35,7 @@ import {
   type Verdict,
 } from '@/lib/grading';
 import { cn } from '@/lib/utils';
+import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 
 /** First unsent submission after the current one (wrapping), never the current one. */
 function nextUnsent(items: OverviewItem[], current: string | undefined) {
@@ -101,10 +102,20 @@ export default function GradePage() {
         )}
       </div>
 
-      {!a || !overview.isSuccess || !subs.isSuccess || !bank.isSuccess ? (
-        <div className="mt-8 h-96 animate-pulse rounded-2xl bg-card" />
+      {assignment.isError || overview.isError || subs.isError || bank.isError ? (
+        <ErrorState
+          className="mt-8"
+          onRetry={() => {
+            void assignment.refetch();
+            void overview.refetch();
+            void subs.refetch();
+            void bank.refetch();
+          }}
+        />
+      ) : !a || !overview.isSuccess || !subs.isSuccess || !bank.isSuccess ? (
+        <LoadingBlock className="mt-8" height="h-96" />
       ) : !current || !submission ? (
-        <div className="mt-8 rounded-2xl border border-card-border bg-card p-8 text-center text-muted-foreground">لا توجد تسليمات لهذا الواجب بعد.</div>
+        <EmptyState className="mt-8" icon="📭" title="لا توجد تسليمات لهذا الواجب بعد." hint="يظهر هنا كل تسليم جديد جاهزاً للتصحيح." data-testid="empty-grading" />
       ) : (
         <Workspace
           key={current.submission_id}
@@ -122,8 +133,8 @@ export default function GradePage() {
 
 function Workspace(props: { a: AssignmentFull; item: OverviewItem; submission: Submission; bank: BankComment[]; nextId: string | null; onNext: () => void }) {
   const g = useQuery({ queryKey: ['grading', props.item.submission_id], queryFn: () => fetchSubmissionGrading(props.item.submission_id) });
-  if (g.isError) return <div className="mt-8 rounded-2xl border border-status-red-border bg-status-red-soft p-6 text-sm">{gradingErrorMessage(g.error.message)}</div>;
-  if (!g.data) return <div className="mt-8 h-96 animate-pulse rounded-2xl bg-card" />;
+  if (g.isError) return <ErrorState className="mt-8" message={gradingErrorMessage(g.error.message)} onRetry={() => void g.refetch()} />;
+  if (!g.data) return <LoadingBlock className="mt-8" height="h-96" />;
   return <Grader {...props} data={g.data} />;
 }
 
@@ -277,7 +288,7 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
             onClick={() => setComposing(true)}
             disabled={markedCount === 0}
             data-testid="button-write-feedback"
-            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 sm:flex-none"
+            className={cn(btn({ size: 'lg' }), 'flex-1 sm:flex-none')}
           >
             <PenLine className="h-4 w-4" />
             اكتب الفيدباك

@@ -20,6 +20,7 @@ import {
 } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import { dhashOf } from '@/lib/similarity';
+import { btn } from '@/components/shared/kit';
 
 const MAX_PHOTOS = 10;
 
@@ -286,7 +287,7 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
               onClick={() => void send()}
               disabled={!task || sending || working || ready === 0}
               data-testid="button-qr-submit"
-              className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary font-display text-xl font-bold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+              className={cn(btn({ size: 'xl' }), 'w-full rounded-2xl font-display text-xl font-bold')}
             >
               {sending ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
               {sending ? 'جارٍ التسليم…' : working ? 'جارٍ رفع الصور…' : 'سلّم'}
@@ -367,12 +368,12 @@ function AnswerNow({ assignmentId, onSaved }: { assignmentId: string; onSaved: (
           onClick={() => void save()}
           disabled={saving || !filled}
           data-testid="button-save-answers"
-          className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-primary-foreground disabled:opacity-50"
+          className={cn(btn({ size: 'lg' }), 'flex-1')}
         >
           {saving && <Loader2 className="h-4 w-4 animate-spin" />}
           احفظ الجواب
         </button>
-        <button type="button" onClick={() => setOpen(false)} disabled={saving} className="h-12 rounded-xl border border-border px-4 text-sm">
+        <button type="button" onClick={() => setOpen(false)} disabled={saving} className={btn({ variant: 'outline', size: 'lg' })}>
           لاحقاً
         </button>
       </div>

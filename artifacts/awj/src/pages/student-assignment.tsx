@@ -21,6 +21,7 @@ import { fetchMyNotifications, type AppNotification } from '@/lib/notifications'
 import type { MyClass } from '@/lib/classes';
 import { fetchSubmissions, formatShort, studentStatus, submitErrorMessage, type Submission } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
+import { ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 
 type Full = AssignmentFull & { classes: { name: string } | null };
 
@@ -86,14 +87,16 @@ export default function StudentAssignment() {
           </Link>
           {a ? (
             <>
-              <h1 data-testid="text-assignment-title" dir="auto" className="mt-3 font-display text-3xl font-bold">{a.title}</h1>
+              <h1 data-testid="text-assignment-title" dir="auto" className="mt-3 break-words font-display text-2xl font-bold sm:text-3xl">{a.title}</h1>
               {a.classes && <p className="mt-1 text-muted-foreground">{a.classes.name}</p>}
             </>
           ) : (
             <div className="mt-3 h-9 w-64 animate-pulse rounded-lg bg-card" />
           )}
         </div>
-        {ready && a.kind === 'activity' ? (
+        {assignment.isError || subs.isError ? (
+          <ErrorState className="mt-8" message="تعذّر تحميل الواجب." onRetry={() => { void assignment.refetch(); void subs.refetch(); }} />
+        ) : ready && a.kind === 'activity' ? (
           <StudentActivity a={extension.data ? { ...a, due_at: extension.data } : a} submissions={subs.data} />
         ) : ready ? (
           <Workspace
@@ -106,7 +109,7 @@ export default function StudentAssignment() {
             groupName={myClasses.data.find((c) => c.class_id === a.class_id)?.group_name ?? null}
           />
         ) : (
-          <div className="mt-8 h-72 animate-pulse rounded-2xl bg-card" />
+          <LoadingBlock className="mt-8" height="h-72" />
         )}
       </div>
     </PageShell>
@@ -309,7 +312,7 @@ function Workspace({
               type="button"
               onClick={startNewVersion}
               data-testid="button-new-version"
-              className="inline-flex h-11 items-center gap-2 rounded-xl border border-primary/60 px-4 text-sm font-semibold text-primary transition-colors hover:bg-primary/10"
+              className={btn({ variant: 'soft' })}
             >
               <RefreshCw className="h-4 w-4" />
               سلّم نسخة جديدة
@@ -411,7 +414,7 @@ function Workspace({
                     setErrors({});
                   }}
                   data-testid="button-cancel-version"
-                  className="h-14 rounded-xl border border-border px-5 font-medium hover:border-primary/60"
+                  className={btn({ variant: 'outline', size: 'xl' })}
                 >
                   إلغاء
                 </button>
@@ -421,7 +424,7 @@ function Workspace({
                 onClick={() => void check()}
                 disabled={busy}
                 data-testid="button-submit"
-                className="inline-flex h-14 flex-1 items-center justify-center gap-2 rounded-xl bg-primary text-lg font-bold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+                className={cn(btn({ size: 'xl' }), 'flex-1 font-bold')}
               >
                 {busy && <span className="h-5 w-5 animate-spin rounded-full border-2 border-current/40 border-t-current" />}
                 سلّم

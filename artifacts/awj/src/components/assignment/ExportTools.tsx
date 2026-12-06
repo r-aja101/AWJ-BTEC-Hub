@@ -5,9 +5,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useToast } from '@/hooks/use-toast';
 import { autoSample, exportAssignment, exportSample, fetchExport, isBorderline, SAMPLE_LINK_DAYS } from '@/lib/export';
 import { cn } from '@/lib/utils';
+import { btn } from '@/components/shared/kit';
 
-const btn =
-  'inline-flex h-10 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium transition-colors hover:border-primary/60 disabled:opacity-60';
+const toolBtn = btn({ variant: 'outline', size: 'sm' });
 
 /** "📥 تصدير Excel" + "📦 عينة للمقيّم" on the teacher assignment page (official work only). */
 export function ExportTools({ assignmentId }: { assignmentId: string }) {
@@ -28,11 +28,11 @@ export function ExportTools({ assignmentId }: { assignmentId: string }) {
 
   return (
     <>
-      <button type="button" onClick={excel} disabled={busy} data-testid="button-export-excel" className={btn}>
+      <button type="button" onClick={excel} disabled={busy} data-testid="button-export-excel" className={toolBtn}>
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
         📥 تصدير Excel
       </button>
-      <button type="button" onClick={() => setSampleOpen(true)} data-testid="button-export-sample" className={btn}>
+      <button type="button" onClick={() => setSampleOpen(true)} data-testid="button-export-sample" className={toolBtn}>
         📦 عينة للمقيّم
       </button>
       <Dialog open={sampleOpen} onOpenChange={setSampleOpen}>
@@ -120,7 +120,7 @@ function SampleForm({ assignmentId, onDone }: { assignmentId: string; onDone: ()
         onClick={download}
         disabled={busy || sel.length === 0}
         data-testid="button-download-sample"
-        className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+        className={btn({ size: 'lg' })}
       >
         {busy && <Loader2 className="h-4 w-4 animate-spin" />}
         تحميل العينة ({sel.length})

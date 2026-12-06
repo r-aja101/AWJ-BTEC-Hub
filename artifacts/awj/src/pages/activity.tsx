@@ -22,6 +22,7 @@ import { useRealtimeInserts } from '@/lib/notifications';
 import { qrLink } from '@/lib/qr';
 import { formatShort, signedUrls } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
+import { EmptyState, btn } from '@/components/shared/kit';
 
 /** Teacher class-activity page (/t/activities/:id): live photo grid, quick ✅ / 💬, who has not submitted. */
 export default function ActivityPage() {
@@ -63,14 +64,14 @@ export default function ActivityPage() {
                 type="button"
                 onClick={() => setScreen(true)}
                 data-testid="button-show-qr"
-                className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                className={btn({ size: 'lg' })}
               >
                 📺 اعرض QR على الشاشة
               </button>
               <Link
                 href={`/t/assignments/${b.id}/qr`}
                 data-testid="link-print-qr"
-                className="inline-flex h-12 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium transition-colors hover:border-primary/60"
+                className={btn({ variant: 'outline', size: 'lg' })}
               >
                 <Printer className="h-4 w-4" />
                 اطبع
@@ -79,7 +80,7 @@ export default function ActivityPage() {
                 type="button"
                 onClick={() => setEditing(true)}
                 data-testid="button-edit-activity"
-                className="inline-flex h-12 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium transition-colors hover:border-primary/60"
+                className={btn({ variant: 'outline', size: 'lg' })}
               >
                 <Pencil className="h-4 w-4" />
                 تعديل
@@ -100,9 +101,7 @@ export default function ActivityPage() {
           <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_260px]">
             <section>
               {b.cards.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted-foreground" data-testid="text-no-photos">
-                  لا تسليمات بعد. اعرض الـQR على الشاشة.
-                </div>
+                <EmptyState icon="📷" title="لا تسليمات بعد" hint="اعرض الـQR على الشاشة، وكل صورة يسلّمها طالب تظهر هنا مباشرة." data-testid="text-no-photos" />
               ) : (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                   {b.cards.map((c) => (
@@ -204,7 +203,7 @@ function PhotoCard({ card, activityId, onComment }: { card: ActivityCard; activi
             type="button"
             onClick={onComment}
             data-testid={`button-comment-${card.student_id}`}
-            className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-border text-xs font-semibold transition-colors hover:border-primary/60"
+            className={btn({ variant: 'outline', size: 'sm' })}
           >
             <MessageCircle className="h-3.5 w-3.5" />
             تعليق
@@ -256,7 +255,7 @@ function CommentDialog({ card, activityId, onClose }: { card: ActivityCard | nul
           onClick={() => send.mutate()}
           disabled={send.isPending || !text.trim()}
           data-testid="button-send-comment"
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+          className={btn({ size: 'lg' })}
         >
           {send.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
           أرسل

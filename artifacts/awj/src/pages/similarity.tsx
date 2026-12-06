@@ -15,6 +15,7 @@ import {
   type SimFile, type SimPair, type SimSide,
 } from '@/lib/similarity';
 import { cn } from '@/lib/utils';
+import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 
 const STATUS_TONE = {
   open: 'bg-status-red-soft text-status-red',
@@ -62,11 +63,11 @@ export default function SimilarityPage() {
       </div>
 
       {list.isLoading || title.isLoading ? (
-        <div className="mt-8 h-96 animate-pulse rounded-2xl bg-card" />
+        <LoadingBlock className="mt-8" height="h-96" />
       ) : list.isError ? (
-        <div className="mt-8 rounded-2xl border border-status-red-border bg-status-red-soft p-5 text-sm">تعذّر التحميل، حاول تحديث الصفحة.</div>
+        <ErrorState className="mt-8" onRetry={() => void list.refetch()} />
       ) : pairs.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-card-border bg-card p-8 text-center text-muted-foreground">لا يوجد تشابه بين التسليمات.</div>
+        <EmptyState className="mt-8" icon="✅" title="لا يوجد تشابه بين التسليمات." hint="تُقارن كل نسخة جديدة تلقائياً مع تسليمات زملائه." data-testid="empty-similarity" />
       ) : (
         <div className="mt-8 grid gap-6 lg:grid-cols-[18rem_1fr]">
           <ul className="flex flex-col gap-2" data-testid="list-pairs">
@@ -176,7 +177,7 @@ function PairView({ pair }: { pair: SimPair }) {
 
       <div className="mt-6 flex flex-wrap gap-2 border-t border-border pt-5">
         <button type="button" onClick={() => setAsking(true)} data-testid="button-ask-both"
-          className="inline-flex h-11 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium hover:border-primary/60">
+          className={btn({ variant: 'outline', size: 'md' })}>
           <HelpCircle className="h-4 w-4" />
           اسأل الاثنين
         </button>
@@ -189,7 +190,7 @@ function PairView({ pair }: { pair: SimPair }) {
         )}
         {pair.status !== 'confirmed' && (
           <button type="button" onClick={() => resolve('confirmed')} disabled={!!busy} data-testid="button-confirmed"
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-status-red-border px-4 text-sm font-medium text-status-red hover:bg-status-red-soft disabled:opacity-60">
+            className={btn({ variant: 'danger', size: 'md' })}>
             {busy === 'confirmed' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldAlert className="h-4 w-4" />}
             نسخ مؤكد
           </button>
@@ -249,7 +250,7 @@ function AskDialog({ pair, open, onClose }: { pair: SimPair; open: boolean; onCl
         />
         {error && <p className="text-sm text-status-red">{error}</p>}
         <button type="button" onClick={send} disabled={busy || text.trim().length < 2} data-testid="button-send-ask-both"
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60">
+          className={btn({ size: 'lg' })}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           أرسل
         </button>

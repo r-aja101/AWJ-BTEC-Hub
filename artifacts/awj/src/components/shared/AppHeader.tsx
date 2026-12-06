@@ -13,7 +13,7 @@ export function AppHeader() {
       <Link href="/" aria-label="الرئيسية">
         <AppLogo size="sm" />
       </Link>
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         {profile && isActive(profile) && profile.role === 'student' && <NotificationBell userId={profile.id} />}
         {profile && (
           <Link
@@ -21,13 +21,13 @@ export function AppHeader() {
             data-testid="link-profile"
             aria-label="ملفي"
             title="ملفي"
-            className="rounded-xl px-2 py-1 text-left leading-tight transition-colors hover:bg-card"
+            className="min-w-0 max-w-[11rem] rounded-xl px-2 py-1 text-left leading-tight transition-colors hover:bg-card sm:max-w-xs"
             dir="rtl"
           >
-            <div data-testid="text-user-name" className="text-sm font-medium">
+            <div data-testid="text-user-name" className="truncate text-sm font-medium">
               {profile.full_name}
             </div>
-            <div data-testid="text-user-role" className="text-xs text-muted-foreground">
+            <div data-testid="text-user-role" className="truncate text-xs text-muted-foreground">
               {[profile.role && profile.approval === 'approved' ? ROLE_LABELS[profile.role] : null, school?.name]
                 .filter(Boolean)
                 .join(' · ')}
@@ -40,7 +40,7 @@ export function AppHeader() {
           data-testid="button-signout"
           aria-label="تسجيل الخروج"
           title="تسجيل الخروج"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-border text-muted-foreground transition-colors hover:border-status-red-border hover:text-status-red"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-muted-foreground transition-colors hover:border-status-red-border hover:text-status-red"
         >
           <LogOut className="h-4 w-4 -scale-x-100" />
         </button>

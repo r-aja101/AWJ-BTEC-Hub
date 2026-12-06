@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { GradeLetter } from './GradeLetter';
 import { RESULT_LABEL, type FeedbackResult, type Grade } from '@/lib/grading';
+import { btn } from '@/components/shared/kit';
 
 interface Props {
   open: boolean;
@@ -85,7 +86,7 @@ function Editor({ initialBody, extras, grade, result, alreadySent, unmarked, onS
         disabled={busy || !body.trim()}
         onClick={() => (unmarked.length > 0 ? setWarn(true) : void go())}
         data-testid="button-send-feedback"
-        className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+        className={btn({ size: 'lg' })}
       >
         <Send className="h-4 w-4" />
         {busy ? 'جارٍ الإرسال…' : 'أرسل'}

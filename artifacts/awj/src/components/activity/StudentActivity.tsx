@@ -5,6 +5,7 @@ import { SubmittedFiles } from '@/components/submission/SubmittedFiles';
 import { formatDue, timeLeft } from '@/lib/assignments';
 import { formatShort, type Submission } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
+import { btn } from '@/components/shared/kit';
 
 /** Student view of a class activity: what to do, "📷 صوّر وسلّم" (the QR flow), my latest photos + teacher reaction. */
 export function StudentActivity({
@@ -38,7 +39,7 @@ export function StudentActivity({
         <Link
           href={`/q/${a.qr_token}`}
           data-testid="link-activity-submit"
-          className="inline-flex h-16 items-center justify-center gap-2 rounded-2xl bg-primary font-display text-xl font-bold text-primary-foreground transition-opacity hover:opacity-90"
+          className={cn(btn({ size: 'xl' }), 'h-16 rounded-2xl font-display text-xl font-bold')}
         >
           <Camera className="h-6 w-6" />
           {latest ? 'صوّر وسلّم مرة أخرى' : '📷 صوّر وسلّم'}

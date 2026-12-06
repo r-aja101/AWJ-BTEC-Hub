@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
 import { ROLE_LABELS, displayLoginId, type Profile, type UserRole } from '@/lib/auth';
 import { cn } from '@/lib/utils';
+import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 
 type Member = Pick<Profile, 'id' | 'role' | 'full_name' | 'username' | 'email' | 'approval' | 'disabled' | 'created_at'>;
 type Action =
@@ -126,11 +127,11 @@ export default function CoordinatorHome() {
         </div>
 
         {members.isLoading ? (
-          <SkeletonRows />
+          <LoadingBlock rows={2} height="h-[72px]" />
+        ) : members.isError ? (
+          <ErrorState onRetry={() => void members.refetch()} />
         ) : pending.length === 0 ? (
-          <div data-testid="text-no-pending" className="rounded-2xl border border-dashed border-border p-8 text-center text-muted-foreground">
-            لا طلبات جديدة
-          </div>
+          <EmptyState icon="✅" title="لا طلبات جديدة" hint="شارك كود المدرسة أو رابط التسجيل، وكل من يسجّل يظهر هنا لتعتمده." data-testid="text-no-pending" />
         ) : (
           <ul className="grid gap-2">
             {pending.map((m) => (
@@ -169,7 +170,7 @@ export default function CoordinatorHome() {
               disabled={act.isPending}
               onClick={() => act.mutate({ kind: 'approve', ids: selectedPending, role: 'student' })}
               data-testid="button-approve-selected-students"
-              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-status-green font-semibold text-background shadow-xl transition-opacity hover:opacity-90 disabled:opacity-60"
+              className={cn(btn({ variant: 'success', size: 'xl', block: true }), 'rounded-2xl shadow-xl')}
             >
               اعتماد المحددين كطلاب <span className="num">({selectedPending.length})</span>
             </button>
@@ -189,7 +190,7 @@ export default function CoordinatorHome() {
           </button>
         </div>
         <div className="mt-6 flex flex-wrap gap-2">
-          <button type="button" onClick={() => copy(signupLink, 'رابط التسجيل')} data-testid="button-copy-link" className="inline-flex h-11 items-center gap-2 rounded-xl border border-border bg-background/40 px-4 text-sm transition-colors hover:border-primary/60">
+          <button type="button" onClick={() => copy(signupLink, 'رابط التسجيل')} data-testid="button-copy-link" className={btn({ variant: 'outline', size: 'md' })}>
             <Link2 className="h-4 w-4" />
             نسخ رابط التسجيل
           </button>
@@ -316,12 +317,7 @@ function Checkbox({ checked, onChange, testId }: { checked: boolean; onChange: (
   );
 }
 
-const TONES = {
-  green: 'bg-status-green text-background hover:opacity-90',
-  primary: 'bg-primary text-primary-foreground hover:opacity-90',
-  red: 'border border-status-red-border text-status-red hover:bg-status-red-soft',
-  outline: 'border border-border hover:border-primary/60',
-};
+const TONES = { green: 'success', primary: 'primary', red: 'danger', outline: 'outline' } as const;
 
 function ActionButton({
   tone,
@@ -344,23 +340,10 @@ function ActionButton({
       disabled={disabled}
       onClick={onClick}
       data-testid={testId}
-      className={cn(
-        'inline-flex flex-1 items-center justify-center rounded-xl font-semibold transition-all disabled:opacity-50 sm:flex-none',
-        size === 'md' ? 'h-11 px-5 text-sm' : 'h-9 px-3 text-xs',
-        TONES[tone],
-      )}
+      className={cn(btn({ variant: TONES[tone], size }), 'flex-1 sm:flex-none')}
     >
       {children}
     </button>
   );
 }
 
-function SkeletonRows() {
-  return (
-    <div className="grid gap-2">
-      {[0, 1].map((i) => (
-        <div key={i} className="h-[72px] animate-pulse rounded-2xl bg-card" />
-      ))}
-    </div>
-  );
-}

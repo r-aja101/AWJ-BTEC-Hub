@@ -3,6 +3,7 @@ import { AlertCircle, Camera, CheckCircle2, FileText, Paperclip, X } from 'lucid
 import { ACCEPT, formatSize } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import type { UploadItem } from './useUploads';
+import { btn } from '@/components/shared/kit';
 
 /** One big drop area per task: "صوّر" (camera on phones) + "اختر ملف", then the file list. */
 export function UploadZone({
@@ -44,7 +45,7 @@ export function UploadZone({
             type="button"
             onClick={() => camera.current?.click()}
             data-testid={`button-camera-${taskLetter}`}
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+            className={btn({ size: 'lg' })}
           >
             <Camera className="h-5 w-5" />
             صوّر
@@ -53,7 +54,7 @@ export function UploadZone({
             type="button"
             onClick={() => picker.current?.click()}
             data-testid={`button-pick-${taskLetter}`}
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-6 font-semibold transition-colors hover:border-primary/60"
+            className={btn({ variant: 'outline', size: 'lg' })}
           >
             <Paperclip className="h-5 w-5" />
             اختر ملف

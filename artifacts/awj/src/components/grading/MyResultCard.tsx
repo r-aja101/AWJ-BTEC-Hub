@@ -4,6 +4,7 @@ import { GradeLetter } from './GradeLetter';
 import { GRADE_LABEL, RESULT_LABEL, RESULT_TONE, VERDICT_LABEL, VERDICT_TONE, type MyResult } from '@/lib/grading';
 import { formatShort } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
+import { btn } from '@/components/shared/kit';
 
 /** Student "نتيجتي": shown only after the teacher sent the feedback. */
 export function MyResultCard({ r, onNewVersion }: { r: MyResult; onNewVersion?: () => void }) {
@@ -72,7 +73,7 @@ export function MyResultCard({ r, onNewVersion }: { r: MyResult; onNewVersion?: 
               type="button"
               onClick={onNewVersion}
               data-testid="button-result-new-version"
-              className="mt-3 inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+              className={cn(btn(), 'mt-3')}
             >
               <RefreshCw className="h-4 w-4" />
               سلّم نسخة جديدة

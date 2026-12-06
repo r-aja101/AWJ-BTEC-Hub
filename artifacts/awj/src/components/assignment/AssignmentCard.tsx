@@ -3,6 +3,7 @@ import { ChevronLeft, Pencil } from 'lucide-react';
 import { StatusBadge, type StatusTone } from '@/components/shared';
 import { formatDue, timeLeft, type AssignmentStatus } from '@/lib/assignments';
 import { cn } from '@/lib/utils';
+import { btn } from '@/components/shared/kit';
 
 export interface AssignmentCardData {
   id: string;
@@ -60,7 +61,7 @@ export function AssignmentCard({
           <Link
             href={editHref}
             data-testid={`link-edit-assignment-${a.id}`}
-            className="relative z-10 inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
+            className={cn(btn({ variant: 'outline', size: 'sm' }), 'relative z-10')}
           >
             <Pencil className="h-3.5 w-3.5" />
             تعديل

@@ -2,6 +2,7 @@ import { Copy, Link2 } from 'lucide-react';
 import { SiWhatsapp } from 'react-icons/si';
 import { useToast } from '@/hooks/use-toast';
 import { whatsappShareUrl } from '@/lib/classes';
+import { btn } from '@/components/shared/kit';
 
 /** Big join code with copy / copy-link / WhatsApp share buttons. */
 export function CodeShareCard({ label, code, link, shareText }: { label: string; code: string; link: string; shareText: string }) {
@@ -38,7 +39,7 @@ export function CodeShareCard({ label, code, link, shareText }: { label: string;
           type="button"
           onClick={() => copy(link, 'الرابط')}
           data-testid="button-copy-link"
-          className="inline-flex h-11 items-center gap-2 rounded-xl border border-border bg-background/40 px-4 text-sm transition-colors hover:border-primary/60"
+          className={btn({ variant: 'outline', size: 'md' })}
         >
           <Link2 className="h-4 w-4" />
           نسخ الرابط

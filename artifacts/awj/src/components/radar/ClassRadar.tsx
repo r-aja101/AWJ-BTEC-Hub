@@ -8,6 +8,7 @@ import { fetchRadar, fetchRecent, reasonText, rowKey, type Radar, type RadarRow,
 import { formatShort } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import { RadarDialogs, type RadarAction } from './RadarDialogs';
+import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 
 const LISTS: { tone: StatusTone; label: string }[] = [
   { tone: 'red', label: 'يحتاجونك' },
@@ -30,13 +31,11 @@ export function ClassRadar({ classId }: { classId: string }) {
   }, []);
 
   if (radar.isError) {
-    return <div className="mt-8 rounded-2xl border border-status-red-border bg-status-red-soft p-5 text-sm">تعذّر تحميل الرادار، حاول تحديث الصفحة.</div>;
+    return <ErrorState className="mt-8" message="تعذّر تحميل الرادار." onRetry={() => void radar.refetch()} />;
   }
   if (!radar.data) {
     return (
-      <div className="mt-8 grid gap-3 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => <div key={i} className="h-36 animate-pulse rounded-2xl bg-card" />)}
-      </div>
+      <LoadingBlock rows={3} className="mt-8 grid-cols-3" height="h-36" />
     );
   }
 
@@ -79,9 +78,7 @@ export function RadarView({ radar, recent, now, onAction }: { radar: Radar; rece
       </section>
 
       {assignments.length === 0 ? (
-        <section className="mt-6 rounded-2xl border border-dashed border-border p-6 text-center text-muted-foreground">
-          لا يوجد واجب حالي في هذا الصف.
-        </section>
+        <EmptyState className="mt-6" icon="📋" title="لا يوجد واجب حالي في هذا الصف." hint="عندما تنشر واجباً يرتّب الرادار طلابك هنا حسب من يحتاجك أولاً." data-testid="empty-radar" />
       ) : (
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
           <div className="flex flex-col gap-5 lg:col-span-2">
@@ -135,7 +132,7 @@ export function RadarView({ radar, recent, now, onAction }: { radar: Radar; rece
                         <Link
                           href={`/t/assignments/${a.id}/grade`}
                           data-testid={`link-start-grading-${a.id}`}
-                          className="inline-flex h-8 items-center rounded-lg border border-primary/50 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+                          className={btn({ variant: 'soft', size: 'sm' })}
                         >
                           ابدأ التصحيح
                         </Link>
@@ -227,7 +224,7 @@ function RadarList({ tone, label, rows, now, onAction }: { tone: StatusTone; lab
                   <Link
                     href={`/t/assignments/${r.assignment_id}/similarity?pair=${r.similar.pair}`}
                     data-testid={`link-compare-${rowKey(r)}`}
-                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-status-red-border px-3 text-sm font-medium text-status-red transition-colors hover:bg-status-red-soft sm:flex-none"
+                    className={cn(btn({ variant: 'danger', size: 'sm' }), 'flex-1 sm:flex-none')}
                   >
                     <Columns2 className="h-4 w-4" />
                     قارن
@@ -253,7 +250,7 @@ function ActionButton({ icon, label, onClick, testId }: { icon: React.ReactNode;
       type="button"
       onClick={onClick}
       data-testid={testId}
-      className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-medium transition-colors hover:border-primary/60 hover:text-primary sm:flex-none"
+      className={cn(btn({ variant: 'outline', size: 'sm' }), 'flex-1 sm:flex-none')}
     >
       {icon}
       {label}

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'wouter';
 import { AppLogo, PageShell } from '@/components/shared';
+import { btn } from '@/components/shared/kit';
+import { cn } from '@/lib/utils';
 
 /** Narrow centered shell shared by login and signup. */
 export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
@@ -27,7 +29,7 @@ export function SubmitButton({ loading, disabled, children, testId }: { loading:
       type="submit"
       disabled={loading || disabled}
       data-testid={testId}
-      className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+      className={cn(btn({ size: 'lg' }), 'mt-2 w-full')}
     >
       {loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary-foreground/40 border-t-primary-foreground" />}
       {children}

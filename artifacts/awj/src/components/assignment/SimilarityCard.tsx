@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Columns2 } from 'lucide-react';
 import { fetchSimilarity, KIND_LABEL } from '@/lib/similarity';
 import { cn } from '@/lib/utils';
+import { btn } from '@/components/shared/kit';
 
 /** Assignment page: open similarity pairs + the record of confirmed copies (teacher only). */
 export function SimilarityCard({ assignmentId }: { assignmentId: string }) {
@@ -24,7 +25,7 @@ export function SimilarityCard({ assignmentId }: { assignmentId: string }) {
         <Link
           href={`/t/assignments/${assignmentId}/similarity`}
           data-testid="link-similarity"
-          className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-background px-3 text-sm font-medium hover:border-primary/60"
+          className={btn({ variant: 'outline', size: 'sm' })}
         >
           <Columns2 className="h-4 w-4" />
           افتح المقارنة
