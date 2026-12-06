@@ -52,18 +52,3 @@ update public.submission_files
  where kind in ('pdf', 'word')
    and shingles is not null
    and public.sim_word_count(extracted_text) < 50;
-
--- Recompute latest official pairs so short-text matches are removed and valid matches remain.
-do $$
-declare
-  v_assignment uuid;
-begin
-  for v_assignment in
-    select a.id
-      from public.assignments a
-     where a.kind = 'official'
-  loop
-    perform public.refresh_similarity(v_assignment, null);
-  end loop;
-end
-$$;
