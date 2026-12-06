@@ -2,7 +2,18 @@ import { supabase } from '@/lib/supabase';
 import { formatDue, timeLeft } from '@/lib/assignments';
 
 export type RadarColor = 'red' | 'yellow' | 'green' | 'none';
-export type RadarReason = 'due' | 'no_answer' | 'not_opened' | 'similar' | 'late' | 'missing_task' | 'complete' | 'pending';
+export type RadarReason =
+  | 'due'
+  | 'no_answer'
+  | 'not_opened'
+  | 'similar'
+  | 'late'
+  | 'missing_task'
+  | 'not_met'
+  | 'partial'
+  | 'awaiting_grade'
+  | 'complete'
+  | 'pending';
 
 /** One owner (student or group) × one current assignment, coloured by class_radar() in the DB. */
 export interface RadarRow {
@@ -104,8 +115,14 @@ export function reasonText(r: RadarRow, now = Date.now()): string {
       return 'سلّم متأخراً';
     case 'missing_task':
       return `ناقص ملف المهمة ${r.missing_tasks.join(' و ')}`;
+    case 'not_met':
+      return 'التقييم يتضمن معياراً ❌';
+    case 'partial':
+      return 'التقييم يتضمن معياراً ⚠️';
+    case 'awaiting_grade':
+      return 'سلّم ولم يُقيَّم بعد';
     case 'complete':
-      return r.waiting_grade ? 'سلّم كاملاً — ينتظر تصحيحك' : 'سلّم كاملاً';
+      return 'قُيّم ✅';
     default:
       return `لم يسلّم بعد — ${timeLeft(r.due_at, now).text}`;
   }
