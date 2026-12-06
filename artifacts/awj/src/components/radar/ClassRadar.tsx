@@ -146,7 +146,10 @@ export function RadarView({ radar, recent, now, onAction }: { radar: Radar; rece
                   {recent.map((s) => (
                     <li key={s.id} data-testid={`recent-${s.id}`} className="py-2.5 text-sm">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium">{s.group_name ? `${s.group_name} · ${s.submitter_name}` : s.submitter_name}</span>
+                        <span className="truncate font-medium">
+                          {s.source === 'qr' && <span title="من المشغل" aria-label="من المشغل" data-testid={`icon-qr-${s.id}`}>📱 </span>}
+                          {s.group_name ? `${s.group_name} · ${s.submitter_name}` : s.submitter_name}
+                        </span>
                         <span dir="ltr" className="shrink-0 font-display text-xs font-bold text-primary">v{s.version}</span>
                       </div>
                       <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">

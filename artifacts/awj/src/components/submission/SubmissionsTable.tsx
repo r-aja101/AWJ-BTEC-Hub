@@ -270,7 +270,7 @@ function SubmissionDetail({ a, row, isGroup }: { a: AssignmentFull; row: Row; is
           </Link>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          <span dir="ltr">v{s.version}</span> · {formatShort(s.submitted_at)}
+          {s.source === 'qr' && <span title="من المشغل">📱 </span>}<span dir="ltr">v{s.version}</span> · {formatShort(s.submitted_at)}
           {s.is_late && <span className="text-status-yellow"> · متأخر</span>}
           {isGroup && (
             <span className="inline-flex items-center gap-1"> · <Users className="h-3.5 w-3.5" /> سلّمها {s.submitter_name}</span>

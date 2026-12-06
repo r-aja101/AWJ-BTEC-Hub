@@ -173,6 +173,7 @@ export interface Submission {
   owner_group: string | null;
   answers: SubmissionAnswer[];
   files: SubmissionFile[];
+  source?: 'web' | 'qr';
 }
 
 export async function fetchSubmissions(assignmentId: string): Promise<Submission[]> {

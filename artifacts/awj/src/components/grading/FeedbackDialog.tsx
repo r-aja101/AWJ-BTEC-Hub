@@ -1,6 +1,16 @@
 import { useState } from 'react';
 import { Send } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { GradeLetter } from './GradeLetter';
 import { RESULT_LABEL, type FeedbackResult, type Grade } from '@/lib/grading';
 
@@ -12,23 +22,32 @@ interface Props {
   grade: Grade;
   result: FeedbackResult;
   alreadySent: boolean;
+  /** Codes of criteria with no verdict yet (warned about before sending). */
+  unmarked: string[];
   onSend: (body: string) => Promise<boolean>;
 }
 
 /** The composed paragraph in a simple editor, then "أرسل". */
-export function FeedbackDialog({ open, onOpenChange, initialBody, extras, grade, result, alreadySent, onSend }: Props) {
+export function FeedbackDialog({ open, onOpenChange, initialBody, extras, grade, result, alreadySent, unmarked, onSend }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" dir="rtl">
-        {open && <Editor key={initialBody} {...{ initialBody, extras, grade, result, alreadySent, onSend }} />}
+        {open && <Editor key={initialBody} {...{ initialBody, extras, grade, result, alreadySent, unmarked, onSend }} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function Editor({ initialBody, extras, grade, result, alreadySent, onSend }: Omit<Props, 'open' | 'onOpenChange'>) {
+function Editor({ initialBody, extras, grade, result, alreadySent, unmarked, onSend }: Omit<Props, 'open' | 'onOpenChange'>) {
   const [body, setBody] = useState(initialBody);
   const [busy, setBusy] = useState(false);
+  const [warn, setWarn] = useState(false);
+  async function go() {
+    setWarn(false);
+    setBusy(true);
+    await onSend(body.trim());
+    setBusy(false);
+  }
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
@@ -64,17 +83,27 @@ function Editor({ initialBody, extras, grade, result, alreadySent, onSend }: Omi
       <button
         type="button"
         disabled={busy || !body.trim()}
-        onClick={async () => {
-          setBusy(true);
-          await onSend(body.trim());
-          setBusy(false);
-        }}
+        onClick={() => (unmarked.length > 0 ? setWarn(true) : void go())}
         data-testid="button-send-feedback"
         className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
       >
         <Send className="h-4 w-4" />
         {busy ? 'جارٍ الإرسال…' : 'أرسل'}
       </button>
+      <AlertDialog open={warn} onOpenChange={setWarn}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle data-testid="text-unmarked-warning">
+              لم تحكم على <span className="num">{unmarked.length}</span> {unmarked.length === 1 ? 'معيار' : 'معايير'}: <span dir="ltr">{unmarked.join('، ')}</span>
+            </AlertDialogTitle>
+            <AlertDialogDescription>تُحسب غير متحققة في الدرجة.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2">
+            <AlertDialogCancel data-testid="button-unmarked-back">ارجع</AlertDialogCancel>
+            <AlertDialogAction data-testid="button-unmarked-send" onClick={() => void go()}>أرسل هكذا</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

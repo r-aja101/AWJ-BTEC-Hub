@@ -305,6 +305,7 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
         grade={grade}
         result={result}
         alreadySent={sent}
+        unmarked={base.filter((c) => !c.verdict).map((c) => c.code)}
         onSend={send}
       />
     </>

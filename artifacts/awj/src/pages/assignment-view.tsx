@@ -1,6 +1,6 @@
 import { Link, Redirect, useParams } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, ClipboardCheck, Pencil } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, Pencil, QrCode } from 'lucide-react';
 import { AppHeader, PageShell } from '@/components/shared';
 import { AssignmentView } from '@/components/assignment/AssignmentView';
 import { SubmissionsTable } from '@/components/submission/SubmissionsTable';
@@ -59,6 +59,14 @@ export default function AssignmentPage() {
                 >
                   <ClipboardCheck className="h-4 w-4" />
                   ابدأ التصحيح
+                </Link>
+                <Link
+                  href={`/t/assignments/${a.id}/qr`}
+                  data-testid="link-qr-print"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-border px-4 text-sm font-medium transition-colors hover:border-primary/60"
+                >
+                  <QrCode className="h-4 w-4" />
+                  🖨️ QR للمشغل
                 </Link>
                 <Link
                   href={`/t/assignments/${a.id}/edit`}

@@ -17,6 +17,8 @@ import TeacherClass from '@/pages/teacher-class';
 import AssignmentEditor from '@/pages/assignment-editor';
 import AssignmentPage from '@/pages/assignment-view';
 import GradePage from '@/pages/grade';
+import QrPrint from '@/pages/qr-print';
+import QrSubmit from '@/pages/qr-submit';
 import StudentAssignment from '@/pages/student-assignment';
 import ProfilePage from '@/pages/profile';
 import { DemoBanner } from '@/components/shared/DemoBanner';
@@ -71,11 +73,17 @@ function Router() {
         <Route path="/t/assignments/:id/grade">
           <RequireUser roles={['teacher']}><GradePage /></RequireUser>
         </Route>
+        <Route path="/t/assignments/:id/qr">
+          <RequireUser roles={['teacher']}><QrPrint /></RequireUser>
+        </Route>
         <Route path="/t/assignments/:id">
           <RequireUser roles={['teacher']}><AssignmentPage /></RequireUser>
         </Route>
         <Route path="/s/assignments/:id">
           <RequireUser roles={['student']}><StudentAssignment /></RequireUser>
+        </Route>
+        <Route path="/q/:token">
+          <RequireUser><QrSubmit /></RequireUser>
         </Route>
         <Route path="/s/join">
           <RequireUser roles={['student']}><StudentJoin /></RequireUser>

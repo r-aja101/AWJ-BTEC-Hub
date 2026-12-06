@@ -49,6 +49,7 @@ export interface RecentSubmission {
   submitted_at: string;
   submitter_name: string;
   group_name: string | null;
+  source: 'web' | 'qr';
 }
 
 export async function fetchRadar(classId: string): Promise<Radar> {
