@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import type { FileKind } from '@/lib/submissions';
+import { fetchSubmissions, type FileKind } from '@/lib/submissions';
 
 // ---------------------------------------------------------------- dHash (computed while uploading)
 
@@ -92,7 +92,24 @@ export interface SimPair {
 
 export interface SimList {
   mode: 'individual' | 'group';
+  pending_count: number;
+  failed_count: number;
   pairs: SimPair[];
+}
+
+export interface SimilarityStudent {
+  id: string;
+  name: string;
+  group_id: string | null;
+}
+
+export interface SimilarityComparison {
+  student_a: { id: string; name: string; submission_id: string };
+  student_b: { id: string; name: string; submission_id: string };
+  score: number;
+  kind: SimilarityKind | null;
+  file_a: SimFile | null;
+  file_b: SimFile | null;
 }
 
 export const KIND_LABEL: Record<SimilarityKind, string> = {
@@ -114,6 +131,50 @@ async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
 }
 
 export const fetchSimilarity = (assignmentId: string) => call<SimList>('similarity_list', { p_assignment: assignmentId });
+export const recheckAssignmentSimilarity = (assignmentId: string) =>
+  call<boolean>('recheck_assignment_similarity', { p_assignment: assignmentId });
+export const markAssignmentSimilarityFailed = (assignmentId: string) =>
+  call<void>('mark_assignment_similarity_failed', { p_assignment: assignmentId });
+export const compareAssignmentStudents = (assignmentId: string, studentA: string, studentB: string) =>
+  call<SimilarityComparison>('compare_assignment_students', {
+    p_assignment: assignmentId,
+    p_student_a: studentA,
+    p_student_b: studentB,
+  });
+
+export async function fetchSimilarityStudents(
+  assignmentId: string,
+  classId: string,
+  mode: 'individual' | 'group',
+): Promise<SimilarityStudent[]> {
+  const [membersResult, submissions] = await Promise.all([
+    supabase!.from('class_members')
+      .select('student_id,group_id,profiles(full_name)')
+      .eq('class_id', classId),
+    fetchSubmissions(assignmentId),
+  ]);
+  if (membersResult.error) throw membersResult.error;
+  const members = (membersResult.data ?? []) as unknown as {
+    student_id: string;
+    group_id: string | null;
+    profiles: { full_name: string } | null;
+  }[];
+  const latest = submissions.filter((submission) => submission.is_latest);
+  const submittedStudents = new Set(latest.map((submission) => submission.owner_student).filter((id): id is string => !!id));
+  const submittedGroups = new Set(latest.map((submission) => submission.owner_group).filter((id): id is string => !!id));
+
+  return members
+    .filter((member) => mode === 'group'
+      ? !!member.group_id && submittedGroups.has(member.group_id)
+      : submittedStudents.has(member.student_id))
+    .map((member) => ({
+      id: member.student_id,
+      name: member.profiles?.full_name ?? '—',
+      group_id: member.group_id,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+}
+
 export const fetchPairTexts = (pairId: string) =>
   call<{ file_a: string; file_b: string; text_a: string | null; text_b: string | null }[]>('similarity_pair_texts', { p_pair: pairId });
 export const resolvePair = (pairId: string, status: 'not_copy' | 'confirmed') =>
@@ -155,6 +216,12 @@ export function textShingleHashes(text: string | null | undefined): number[] {
 }
 
 /** Called only after submit_assignment has committed; a failed comparison cannot undo the submission. */
+export async function processSubmissionSimilarityFast(submissionId: string): Promise<boolean> {
+  const { data, error } = await supabase!.rpc('refresh_submission_similarity_fast', { p_submission: submissionId });
+  if (error) throw error;
+  return data as boolean;
+}
+
 export async function processSubmissionSimilarity(submissionId: string, files: SubmissionSimilarityFile[] = []) {
   if (files.length) {
     const { error } = await supabase!.rpc('store_submission_similarity_data', {
@@ -163,7 +230,13 @@ export async function processSubmissionSimilarity(submissionId: string, files: S
     });
     if (error) throw error;
   }
-  const { error } = await supabase!.rpc('refresh_submission_similarity', { p_submission: submissionId });
+  const { data, error } = await supabase!.rpc('refresh_submission_similarity', { p_submission: submissionId });
+  if (error) throw error;
+  if (data !== true) throw new Error('AWJ_SIMILARITY_FAILED');
+}
+
+export async function markSubmissionSimilarityFailed(submissionId: string) {
+  const { error } = await supabase!.rpc('mark_submission_similarity_failed', { p_submission: submissionId });
   if (error) throw error;
 }
 
@@ -218,7 +291,11 @@ export function similarityErrorMessage(message: string | undefined): string {
     case 'AWJ_INVALID_QUESTION':
       return 'اكتب سؤالاً (من 2 إلى 500 حرف)';
     case 'AWJ_INVALID_TARGET':
-      return 'أحد الطرفين لم يعد في الصف';
+      return 'اختر طالبين من تسليمين مختلفين في هذا الواجب';
+    case 'AWJ_NOT_SUBMITTED':
+      return 'لم يسلّم أحد الطالبين هذا الواجب بعد';
+    case 'AWJ_SIMILARITY_FAILED':
+      return 'تعذّر الفحص';
     case 'AWJ_FORBIDDEN':
       return 'لا تملك صلاحية على هذا الواجب';
     default:

@@ -23,7 +23,10 @@ import {
 } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import { dhashOf } from '@/lib/similarity';
-import { processSubmissionSimilarity } from '@/lib/similarity';
+import {
+  markSubmissionSimilarityFailed,
+  processSubmissionSimilarity,
+} from '@/lib/similarity';
 import { btn } from '@/components/shared/kit';
 
 const MAX_PHOTOS = 10;
@@ -78,6 +81,7 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<QrSubmitResult | null>(null);
+  const [similarityFailure, setSimilarityFailure] = useState(false);
   const [note, setNote] = useState('');
   const isActivity = info.kind === 'activity';
   // Pearson: official work needs the authenticity declaration (activities are exempt)
@@ -162,9 +166,16 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
       setDone(result);
       if (!isActivity) {
         void processSubmissionSimilarity(result.id).catch((cause) => {
-          console.warn('[AWJ] deferred similarity processing failed after QR submission', {
+          setSimilarityFailure(true);
+          console.error('[AWJ] deferred similarity processing failed after QR submission', {
             submissionId: result.id,
             message: cause instanceof Error ? cause.message : String(cause),
+          });
+          void markSubmissionSimilarityFailed(result.id).catch((markError) => {
+            console.error('[AWJ] could not save QR similarity failure status', {
+              submissionId: result.id,
+              message: markError instanceof Error ? markError.message : String(markError),
+            });
           });
         });
       }
@@ -182,9 +193,14 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
       <div className="my-auto py-12 text-center animate-rise" data-testid="qr-success">
         <CheckCircle2 className="mx-auto h-16 w-16 text-status-green" />
         <p className="mt-4 font-display text-2xl font-bold" data-version={done.version}>✓ وصل للأستاذ</p>
+        {similarityFailure && <p role="alert" className="mt-3 text-sm text-status-red">تعذّر الفحص، لكن تم التسليم بنجاح.</p>}
         {!isActivity && <p className="mt-2 text-muted-foreground">المهمة {done.task_letter}{current?.title ? ` · ${current.title}` : ''}</p>}
         {done.is_late && <p className="mt-2 text-sm text-status-yellow">سُلّم متأخراً</p>}
-        {!isActivity && <AnswerNow assignmentId={info.assignment_id} onSaved={(version) => setDone({ ...done, version })} />}
+        {!isActivity && <AnswerNow
+          assignmentId={info.assignment_id}
+          onSaved={(version) => setDone({ ...done, version })}
+          onSimilarityFailure={() => setSimilarityFailure(true)}
+        />}
         <Link href={`/s/assignments/${info.assignment_id}`} data-testid="link-open-assignment" className="mt-8 inline-block text-sm text-primary hover:underline">
           {isActivity ? 'افتح النشاط' : 'افتح الواجب'}
         </Link>
@@ -330,7 +346,15 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
  * Official work only: an understanding question left blank in the latest version →
  * "باقي عليك سؤال فهم — جاوب الآن" (optional). Saving = a new version with the same files.
  */
-function AnswerNow({ assignmentId, onSaved }: { assignmentId: string; onSaved: (version: number) => void }) {
+function AnswerNow({
+  assignmentId,
+  onSaved,
+  onSimilarityFailure,
+}: {
+  assignmentId: string;
+  onSaved: (version: number) => void;
+  onSimilarityFailure: () => void;
+}) {
   const queryClient = useQueryClient();
   const subs = useQuery({ queryKey: ['submissions', assignmentId], queryFn: () => fetchSubmissions(assignmentId) });
   const [open, setOpen] = useState(false);
@@ -356,9 +380,18 @@ function AnswerNow({ assignmentId, onSaved }: { assignmentId: string; onSaved: (
     setSaving(false);
     if (e) return setError(qrErrorMessage(e.message));
     void processSubmissionSimilarity((data as { id: string }).id).catch((cause) => {
-      console.warn('[AWJ] deferred similarity processing failed after answer update', {
+      const submissionId = (data as { id: string }).id;
+      onSimilarityFailure();
+      console.error('[AWJ] deferred similarity processing failed after answer update', {
+        submissionId,
         assignmentId,
         message: cause instanceof Error ? cause.message : String(cause),
+      });
+      void markSubmissionSimilarityFailed(submissionId).catch((markError) => {
+        console.error('[AWJ] could not save answer-update similarity failure status', {
+          submissionId,
+          message: markError instanceof Error ? markError.message : String(markError),
+        });
       });
     });
     setOpen(false);

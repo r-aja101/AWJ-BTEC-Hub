@@ -24,7 +24,11 @@ import { cn } from '@/lib/utils';
 import { ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 import { DeclarationCheck } from '@/components/shared/DeclarationCheck';
 import { STUDENT_DECLARATION } from '@/lib/pearson';
-import { processSubmissionSimilarity } from '@/lib/similarity';
+import {
+  markSubmissionSimilarityFailed,
+  processSubmissionSimilarity,
+  processSubmissionSimilarityFast,
+} from '@/lib/similarity';
 
 type Full = AssignmentFull & { classes: { name: string } | null };
 
@@ -264,12 +268,35 @@ function Workspace({
       }
       const submissionId = (data as { id: string }).id;
       const version = (data as { version: number }).version;
-      void uploads.similarityData(done)
-        .then((files) => processSubmissionSimilarity(submissionId, files))
+      void processSubmissionSimilarityFast(submissionId)
         .catch((cause) => {
-          console.warn('[AWJ] deferred similarity processing failed; submission is safe', {
+          console.warn('[AWJ] fast similarity pass failed; continuing with file fingerprints', {
             submissionId,
             message: cause instanceof Error ? cause.message : String(cause),
+          });
+          return false;
+        })
+        .then(async () => {
+          const files = await uploads.similarityData(done);
+          await processSubmissionSimilarity(submissionId, files);
+        })
+        .catch(async (cause) => {
+          console.error('[AWJ] deferred similarity processing failed; submission is safe', {
+            submissionId,
+            message: cause instanceof Error ? cause.message : String(cause),
+          });
+          try {
+            await markSubmissionSimilarityFailed(submissionId);
+          } catch (markError) {
+            console.error('[AWJ] could not save similarity failure status', {
+              submissionId,
+              message: markError instanceof Error ? markError.message : String(markError),
+            });
+          }
+          toast({
+            title: 'تعذّر الفحص',
+            description: 'تم التسليم بنجاح، لكن تعذّر فحص التشابه.',
+            variant: 'destructive',
           });
         });
       setJustSubmitted(version);

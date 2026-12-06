@@ -109,7 +109,7 @@ export default function AssignmentPage() {
             (!a || live) && <LoadingBlock height="h-48" />
           )}
           {a && <SubmissionsTable a={a} />}
-          {a && <SimilarityCard assignmentId={a.id} />}
+          {a && <SimilarityCard assignmentId={a.id} classId={a.class_id} mode={a.submission_mode} />}
           {q.isError ? <ErrorState message="تعذّر تحميل الواجب." onRetry={() => void q.refetch()} /> : a ? <FoldedAssignment a={a} /> : <LoadingBlock height="h-72" />}
         </div>
       </div>
