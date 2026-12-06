@@ -39,7 +39,7 @@ export async function qrOpen(token: string): Promise<QrInfo> {
   return data as QrInfo;
 }
 
-export async function submitByQr(token: string, task: string, files: { path: string; sha256: string }[], note?: string): Promise<QrSubmitResult> {
+export async function submitByQr(token: string, task: string, files: { path: string; sha256: string; dhash?: string | null }[], note?: string): Promise<QrSubmitResult> {
   const { data, error } = await supabase!.rpc('submit_by_qr', { p_token: token, p_task: task, p_files: files, p_note: note?.trim() || null });
   if (error) throw error;
   return data as QrSubmitResult;

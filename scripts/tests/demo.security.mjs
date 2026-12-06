@@ -72,6 +72,12 @@ try {
       join public.assignments a on a.id = s.assignment_id where a.class_id = $1 and s.is_latest group by f.sha256 having count(distinct s.owner_student) = 2) x`, [r2.class_id])).rows[0].n;
   ok(dup === 1, 'two students handed in an identical file (for the similarity check)');
   ok((await db.query(`select count(*)::int n from public.groups where class_id = $1`, [r2.class_id])).rows[0].n === 6, '6 groups');
+  // milestone 10: exactly the 3 seeded pairs (identical 6↔7, image 5↔8 open; text 10↔13 checked "not copy")
+  const sim = (await db.query(`
+    select p.kind, p.status, p.score from public.similarity_pairs p join public.assignments a on a.id = p.assignment_id
+    where a.class_id = $1 order by p.kind`, [r2.class_id])).rows;
+  ok(sim.map((p) => `${p.kind}:${p.status}`).join() === 'identical:open,image:open,text:not_copy' && sim.find((p) => p.kind === 'text').score >= 70,
+     `demo similarity pairs seeded (${sim.map((p) => `${p.kind} ${p.score}%`).join(', ')})`);
 
   // --- demo student: bell, read-only account
   const yazan = await token('yazan.demo');

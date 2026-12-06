@@ -19,6 +19,7 @@ import {
   uploadWithProgress,
 } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
+import { dhashOf } from '@/lib/similarity';
 
 const MAX_PHOTOS = 10;
 
@@ -29,6 +30,7 @@ interface Photo {
   progress: number;
   path?: string;
   sha?: string;
+  dhash?: string | null;
   error?: string;
 }
 
@@ -100,15 +102,16 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
       const problem = fileProblem(file, 'image');
       if (problem) return update(key, { status: 'error', error: problem });
       const path = newUploadPath(profile!.id, info.assignment_id, original.name || 'photo.jpg');
-      const [sha] = await Promise.all([
+      const [sha, dhash] = await Promise.all([
         sha256Hex(file),
+        dhashOf(file),
         uploadWithProgress(path, file, classify(file)?.mime ?? type.mime, (p) => update(key, { progress: p })),
       ]);
       if (removed.current.has(key)) {
         void supabase!.storage.from(SUBMISSIONS_BUCKET).remove([path]);
         return;
       }
-      update(key, { status: 'done', progress: 1, path, sha });
+      update(key, { status: 'done', progress: 1, path, sha, dhash });
     } catch {
       update(key, { status: 'error', error: 'تعذّر الرفع' });
     }
@@ -142,7 +145,7 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
     setError(null);
     try {
       const ready = photos.filter((p) => p.status === 'done');
-      setDone(await submitByQr(token, task, ready.map((p) => ({ path: p.path!, sha256: p.sha! })), isActivity ? note : undefined));
+      setDone(await submitByQr(token, task, ready.map((p) => ({ path: p.path!, sha256: p.sha!, dhash: p.dhash ?? null })), isActivity ? note : undefined));
     } catch (e) {
       setError(qrErrorMessage(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? '')));
     } finally {

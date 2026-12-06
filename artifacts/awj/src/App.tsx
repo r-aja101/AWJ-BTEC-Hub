@@ -18,6 +18,7 @@ import AssignmentEditor from '@/pages/assignment-editor';
 import AssignmentPage from '@/pages/assignment-view';
 import GradePage from '@/pages/grade';
 import QrPrint from '@/pages/qr-print';
+import SimilarityPage from '@/pages/similarity';
 import QrSubmit from '@/pages/qr-submit';
 import ActivityPage from '@/pages/activity';
 import StudentAssignment from '@/pages/student-assignment';
@@ -73,6 +74,9 @@ function Router() {
         </Route>
         <Route path="/t/assignments/:id/grade">
           <RequireUser roles={['teacher']}><GradePage /></RequireUser>
+        </Route>
+        <Route path="/t/assignments/:id/similarity">
+          <RequireUser roles={['teacher']}><SimilarityPage /></RequireUser>
         </Route>
         <Route path="/t/assignments/:id/qr">
           <RequireUser roles={['teacher']}><QrPrint /></RequireUser>

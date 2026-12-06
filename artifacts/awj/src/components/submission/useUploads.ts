@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { dhashOf } from '@/lib/similarity';
 import {
   SUBMISSIONS_BUCKET,
   classify,
@@ -26,6 +27,8 @@ export interface UploadItem {
   path?: string;
   sha?: string;
   text?: string | null;
+  /** Image fingerprint for the similarity check (null when the browser could not read it). */
+  dhash?: string | null;
   /** PDF/Word the browser could not open ("هذا الملف لا يُفتح"); undefined for reused files (the DB knows). */
   unreadable?: boolean;
   /** Already part of an earlier version (kept when submitting a new version). */
@@ -54,16 +57,17 @@ export function useUploads(userId: string, assignmentId: string) {
         update(key, { size: file.size, stage: 'upload' });
 
         const path = newUploadPath(userId, assignmentId, original.name);
-        const [sha, read] = await Promise.all([
+        const [sha, read, dhash] = await Promise.all([
           sha256Hex(file),
           readText(file, type.kind, original.name),
+          type.kind === 'image' ? dhashOf(file) : Promise.resolve(null),
           uploadWithProgress(path, file, classify(file)?.mime ?? type.mime, (p) => update(key, { progress: p })),
         ]);
         if (removed.current.has(key)) {
           void supabase!.storage.from(SUBMISSIONS_BUCKET).remove([path]);
           return;
         }
-        update(key, { status: 'done', progress: 1, path, sha, text: read.text, unreadable: read.unreadable });
+        update(key, { status: 'done', progress: 1, path, sha, text: read.text, unreadable: read.unreadable, dhash });
       } catch {
         update(key, { status: 'error', error: 'تعذّر رفع الملف، احذفه وحاول مرة أخرى' });
       }

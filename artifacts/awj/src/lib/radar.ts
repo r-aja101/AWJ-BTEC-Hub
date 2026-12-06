@@ -2,7 +2,7 @@ import { supabase } from '@/lib/supabase';
 import { formatDue, timeLeft } from '@/lib/assignments';
 
 export type RadarColor = 'red' | 'yellow' | 'green' | 'none';
-export type RadarReason = 'due' | 'no_answer' | 'not_opened' | 'late' | 'missing_task' | 'complete' | 'pending';
+export type RadarReason = 'due' | 'no_answer' | 'not_opened' | 'similar' | 'late' | 'missing_task' | 'complete' | 'pending';
 
 /** One owner (student or group) × one current assignment, coloured by class_radar() in the DB. */
 export interface RadarRow {
@@ -22,6 +22,8 @@ export interface RadarRow {
   missing_tasks: string[];
   last_opened: string | null;
   waiting_grade: boolean;
+  /** Open similarity pair with the highest percentage (milestone 10; missing in older snapshots). */
+  similar?: { pair: string; score: number; kind: 'identical' | 'text' | 'image'; with: string } | null;
 }
 
 export interface RadarAssignment {
@@ -96,6 +98,8 @@ export function reasonText(r: RadarRow, now = Date.now()): string {
       return 'سلّم بدون جواب سؤال الفهم';
     case 'not_opened':
       return r.last_opened ? `لم يفتح الواجب منذ ${daysAgo(r.last_opened, now)} أيام` : 'لم يفتح الواجب أبداً';
+    case 'similar':
+      return r.similar ? `تشابه مع ${r.similar.with} — ${r.similar.score}%` : 'تشابه مع تسليم آخر';
     case 'late':
       return 'سلّم متأخراً';
     case 'missing_task':

@@ -215,7 +215,7 @@ function Workspace({
     const { data, error } = await supabase!.rpc('submit_assignment', {
       p_assignment: a.id,
       p_files: done.map((x) => ({
-        task_id: x.taskId, path: x.path, file_name: x.name.slice(0, 200), sha256: x.sha, extracted_text: x.text ?? null, unreadable: x.unreadable ?? null,
+        task_id: x.taskId, path: x.path, file_name: x.name.slice(0, 200), sha256: x.sha, extracted_text: x.text ?? null, unreadable: x.unreadable ?? null, dhash: x.dhash ?? null,
       })),
       p_answers: answerList(),
       p_confirmed: confirmed,

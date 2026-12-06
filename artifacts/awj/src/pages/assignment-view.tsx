@@ -4,6 +4,8 @@ import { ArrowRight, ClipboardCheck, Pencil, QrCode } from 'lucide-react';
 import { AppHeader, PageShell } from '@/components/shared';
 import { AssignmentView } from '@/components/assignment/AssignmentView';
 import { SubmissionsTable } from '@/components/submission/SubmissionsTable';
+import { ExportTools } from '@/components/assignment/ExportTools';
+import { SimilarityCard } from '@/components/assignment/SimilarityCard';
 import { useAuth } from '@/contexts/auth';
 import { supabase } from '@/lib/supabase';
 import { homePathFor, isActive } from '@/lib/auth';
@@ -52,7 +54,7 @@ export default function AssignmentPage() {
             <>
               <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
                 <h1 data-testid="text-assignment-title" dir="auto" className="font-display text-3xl font-bold">{a.title}</h1>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                 <Link
                   href={`/t/assignments/${a.id}/grade`}
                   data-testid="link-start-grading"
@@ -77,6 +79,7 @@ export default function AssignmentPage() {
                   <Pencil className="h-4 w-4" />
                   تعديل
                 </Link>
+                <ExportTools assignmentId={a.id} />
                 </div>
               </div>
             </>
@@ -85,6 +88,7 @@ export default function AssignmentPage() {
           )}
         </div>
         <div className="mt-8 flex flex-col gap-6 animate-rise" style={{ animationDelay: '60ms' }}>
+          {a && <SimilarityCard assignmentId={a.id} />}
           {a && <SubmissionsTable a={a} />}
           {a ? <AssignmentView a={a} /> : <div className="h-72 animate-pulse rounded-2xl bg-card" />}
         </div>

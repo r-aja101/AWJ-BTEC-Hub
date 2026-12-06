@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, CalendarClock, HelpCircle, Users } from 'lucide-react';
+import { Bell, CalendarClock, Columns2, HelpCircle, Users } from 'lucide-react';
 import { BigStat, ProgressBar, STATUS_CLASSES, type StatusTone } from '@/components/shared';
 import { useRealtimeInserts } from '@/lib/notifications';
 import { fetchRadar, fetchRecent, reasonText, rowKey, type Radar, type RadarRow, type RecentSubmission } from '@/lib/radar';
@@ -223,6 +223,16 @@ function RadarList({ tone, label, rows, now, onAction }: { tone: StatusTone; lab
                   </>
                 )}
                 <ActionButton icon={<HelpCircle className="h-4 w-4" />} label="اسأله" testId={`button-ask-${rowKey(r)}`} onClick={() => onAction({ kind: 'ask', row: r })} />
+                {r.reason === 'similar' && r.similar && (
+                  <Link
+                    href={`/t/assignments/${r.assignment_id}/similarity?pair=${r.similar.pair}`}
+                    data-testid={`link-compare-${rowKey(r)}`}
+                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-status-red-border px-3 text-sm font-medium text-status-red transition-colors hover:bg-status-red-soft sm:flex-none"
+                  >
+                    <Columns2 className="h-4 w-4" />
+                    قارن
+                  </Link>
+                )}
               </div>}
             </li>
           ))}
