@@ -80,6 +80,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "jszip": "^3.10.2",
     "qrcode": "^1.5.4",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }

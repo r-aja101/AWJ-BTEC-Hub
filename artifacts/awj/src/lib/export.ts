@@ -25,8 +25,10 @@ export interface ExportRow {
   /** Student's authenticity declaration (null: none, e.g. older work). */
   declared_at: string | null;
   marks: ExportMark[];
-  /** From the current verdicts; null when nothing is marked yet. */
+  /** From the current verdicts; null when nothing is marked yet, or not yet approved by internal verification. */
   grade: Grade | null;
+  /** 019: a grade exists but internal verification has not approved it yet (hidden until then). */
+  grade_pending?: boolean;
   feedback: { grade: Grade; result: FeedbackResult; body: string; sent_at: string; teacher_declared_at: string | null } | null;
   files: { path: string; file_name: string; task: string; kind: string }[];
 }
@@ -38,6 +40,10 @@ export interface ExportData {
   due_at: string;
   criteria: { id: string; task: string; code: string; level: 'P' | 'M' | 'D' }[];
   rows: ExportRow[];
+  /** 019: when internal verification approved the grades (null: not yet). */
+  grades_approved_at: string | null;
+  /** 019: school policy; off = grades exported without approval. */
+  iv_required: boolean;
 }
 
 export async function fetchExport(assignmentId: string): Promise<ExportData> {
@@ -103,79 +109,11 @@ export async function exportAssignment(d: ExportData) {
     r.submission_id ? (r.is_late ? 'نعم' : 'لا') : '',
     r.submission_id ? (r.is_resubmission ? 'نعم' : 'لا') : '',
     ...d.criteria.map((c) => verdictCell(r, c.id)),
-    r.grade ?? '',
+    r.grade ?? (r.grade_pending ? 'بانتظار الاعتماد' : ''),
     feedbackStatus(r),
     studentDeclaration(r),
     teacherDeclaration(r),
   ]);
   await writeBook('النتائج', [head, ...rows], [24, 16, 9, 18, 8, 10, ...crit.map(() => 13), 14, 22, 22, 22],
     `${safe(d.title)} - ${safe(d.class_name)} - ${today()}.xlsx`);
-}
-
-// ---------------------------------------------------------------- "📦 عينة للمقيّم"
-
-const NEXT: Record<Grade, 'P' | 'M' | 'D' | null> = { U: 'P', P: 'M', M: 'D', D: null };
-
-/** One criterion short of the next grade (e.g. P with exactly one Merit criterion not met). */
-export function isBorderline(r: ExportRow): boolean {
-  if (!r.grade) return false;
-  const next = NEXT[r.grade];
-  if (!next) return false;
-  const missing = r.marks.filter((m) => m.level === next && m.verdict !== 'met').length;
-  return missing === 1;
-}
-
-/** Auto sample: one student per grade (D, M, P, U) when present, then borderline students, up to 6. */
-export function autoSample(rows: ExportRow[]): string[] {
-  const graded = rows.filter((r) => r.grade);
-  const picked: string[] = [];
-  for (const g of ['D', 'M', 'P', 'U'] as Grade[]) {
-    const r = graded.find((x) => x.grade === g && isBorderline(x) === false) ?? graded.find((x) => x.grade === g);
-    if (r) picked.push(r.student_id);
-  }
-  for (const r of graded) {
-    if (picked.length >= 6) break;
-    if (isBorderline(r) && !picked.includes(r.student_id)) picked.push(r.student_id);
-  }
-  return picked.slice(0, 6);
-}
-
-export const SAMPLE_LINK_DAYS = 7;
-
-export async function exportSample(d: ExportData, studentIds: string[]) {
-  const rows = d.rows.filter((r) => studentIds.includes(r.student_id));
-  const paths = [...new Set(rows.flatMap((r) => r.files.map((f) => f.path)))];
-  const urls: Record<string, string> = {};
-  if (paths.length) {
-    const { data, error } = await supabase!.storage.from(SUBMISSIONS_BUCKET).createSignedUrls(paths, SAMPLE_LINK_DAYS * 86400);
-    if (error) throw error;
-    for (const x of data ?? []) if (x.path && x.signedUrl) urls[x.path] = x.signedUrl;
-  }
-  const maxFiles = Math.max(1, ...rows.map((r) => r.files.length));
-  const crit = d.criteria.map((c) => c.code);
-  const aoa: (string | number | null)[][] = [
-    [`عينة للمقيّم — ${d.title} — ${d.class_name}`],
-    [`روابط الملفات صالحة ${SAMPLE_LINK_DAYS} أيام فقط (حتى ${ammanTime(new Date(Date.now() + SAMPLE_LINK_DAYS * 86400e3).toISOString())})`],
-    [],
-    ['الطالب', 'التقدير', ...crit, 'التغذية الراجعة المرسلة', 'إقرار الطالب بالأصالة', 'تأكيد المعلم للأصالة', ...Array.from({ length: maxFiles }, (_, i) => `ملف ${i + 1}`)],
-  ];
-  const links: { r: number; c: number; url: string }[] = [];
-  rows.forEach((r) => {
-    const line: (string | number | null)[] = [
-      r.name,
-      r.grade ?? '',
-      ...d.criteria.map((c) => verdictCell(r, c.id)),
-      r.feedback?.body ?? 'لم تُرسل بعد',
-      studentDeclaration(r),
-      teacherDeclaration(r),
-    ];
-    r.files.forEach((f, i) => {
-      const url = urls[f.path];
-      line.push(`${f.task}: ${f.file_name}`);
-      if (url) links.push({ r: aoa.length, c: 2 + crit.length + 3 + i, url });
-    });
-    aoa.push(line);
-  });
-  await writeBook('العينة', aoa, [24, 9, ...crit.map(() => 13), 60, 22, 22, ...Array.from({ length: maxFiles }, () => 28)],
-    `عينة المقيم - ${safe(d.title)} - ${safe(d.class_name)} - ${today()}.xlsx`, links);
 }

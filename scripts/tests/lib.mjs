@@ -68,10 +68,15 @@ export const visible = async (path, token) => { const r = await rest(path, token
 export const service = (path, opts = {}) => fetch(`${URL_}/rest/v1/${path}`, { ...opts, headers: { apikey: SR, Authorization: `Bearer ${SR}`, 'Content-Type': 'application/json', Prefer: 'return=representation', ...(opts.headers || {}) } }).then((r) => r.json());
 
 /** Coordinator signup that creates a school; returns { token, id, school }. */
-export async function newSchool(label) {
+/**
+ * New school + its coordinator. Internal verification before publishing (019, ON by default) is turned
+ * off unless `{ iv: true }`, so older tests can publish directly.
+ */
+export async function newSchool(label, { iv = false } = {}) {
   const c = await signup(`boss${label}${tag}@${D}`, { full_name: 'مدير', school_name: `مدرسة الاختبار ${label} ${tag}` });
   const school = (await rest('schools?select=*', c.token)).json[0];
   trackSchool(school.id);
+  if (!iv) await rpc('set_quality_policy', { p_iv_required: false, p_sample_pct: 25 }, c.token);
   return { ...c, school };
 }
 

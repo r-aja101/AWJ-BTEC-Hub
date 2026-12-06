@@ -40,6 +40,9 @@ export interface AssignmentRow {
   title: string;
   due_at: string | null;
   status: AssignmentStatus;
+  /** 019: internal verification before publishing ('pending' / 'changes' while still a draft). */
+  iv_state?: 'none' | 'pending' | 'changes' | 'approved';
+  iv_note?: string | null;
   allow_late: boolean;
   submission_mode: SubmissionMode;
   file_path: string | null;

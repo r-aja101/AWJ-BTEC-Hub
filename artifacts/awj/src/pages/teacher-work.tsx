@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils';
  * Sidebar destinations for features that live on each assignment's page: pick the assignment here,
  * then the SAME page/component does the work (grading, QR, similarity, export). No duplicated logic.
  */
-export type WorkMode = 'all' | 'activities' | 'grade' | 'scan' | 'similarity' | 'export' | 'sample';
+export type WorkMode = 'all' | 'activities' | 'grade' | 'scan' | 'similarity' | 'export';
 
 const MODES: Record<WorkMode, { title: string; subtitle: string; filter: (w: TeacherWork) => boolean; empty: { icon: string; title: string; hint: string } }> = {
   all: {
@@ -66,12 +66,6 @@ const MODES: Record<WorkMode, { title: string; subtitle: string; filter: (w: Tea
     subtitle: 'ملف Excel لكل مهمة: الأحكام والتقدير والفيدباك والملفات.',
     filter: isOfficialPublished,
     empty: { icon: '📥', title: 'لا مهام منشورة للتصدير', hint: '' },
-  },
-  sample: {
-    title: 'عينة المقيّم الخارجي',
-    subtitle: 'طالب من كل تقدير وطالب على الحدّ، بروابط ملفات جاهزة للمقيّم.',
-    filter: isOfficialPublished,
-    empty: { icon: '📦', title: 'لا مهام منشورة بعد', hint: '' },
   },
 };
 
@@ -154,8 +148,7 @@ export default function TeacherWorkPage({ mode }: { mode: WorkMode }) {
                       </Link>
                     </>
                   )}
-                  {mode === 'export' && <ExportTools assignmentId={w.id} only="excel" />}
-                  {mode === 'sample' && <ExportTools assignmentId={w.id} only="sample" />}
+                  {mode === 'export' && <ExportTools assignmentId={w.id} />}
                 </WorkRow>
               </li>
             ))}

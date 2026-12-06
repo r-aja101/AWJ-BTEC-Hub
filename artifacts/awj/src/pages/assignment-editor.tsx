@@ -227,7 +227,11 @@ function EditorForm({
         toast({ title: 'تم حفظ التعديلات' });
         navigate(`/t/assignments/${id}`);
       } else if (publish) {
-        toast({ title: 'تم نشر الواجب' });
+        // 019: with the school's verification policy on, "نشر" waits for an internal verifier.
+        const { data: after } = await supabase!.from('assignments').select('status').eq('id', id).maybeSingle<{ status: string }>();
+        toast(after?.status === 'published'
+          ? { title: 'تم نشر الواجب' }
+          : { title: 'أُرسل للتحقق الداخلي', description: 'يُنشر للطلاب بعد موافقة المقيّم.' });
         navigate(`/t/classes/${state.classId}`);
       } else {
         toast({ title: 'تم الحفظ كمسودة' });
@@ -264,6 +268,18 @@ function EditorForm({
           <h1 data-testid="text-editor-title" className="mt-3 font-display text-3xl font-bold">
             {published ? 'تعديل الواجب' : existing ? 'تعديل المسودة' : 'واجب جديد'}
           </h1>
+          {!published && existing?.iv_state === 'pending' && (
+            <p data-testid="text-iv-pending" className="mt-3 rounded-xl border border-status-yellow-border bg-status-yellow-soft p-3 text-sm">
+              ⏳ بانتظار التحقق الداخلي. يُنشر للطلاب بعد موافقة المقيّم.
+            </p>
+          )}
+          {!published && existing?.iv_state === 'changes' && (
+            <div data-testid="text-iv-changes" className="mt-3 rounded-xl border border-status-red-border bg-status-red-soft p-3 text-sm">
+              <div className="font-semibold">أعاده المقيّم للتعديل</div>
+              {existing.iv_note && <p dir="auto" className="mt-1 whitespace-pre-line">{existing.iv_note}</p>}
+              <p className="mt-1 text-xs text-muted-foreground">عدّل ثم اضغط «نشر» ليعود للتحقق.</p>
+            </div>
+          )}
           {published && (
             <p data-testid="text-edit-note" className={cn('mt-3 rounded-xl border p-3 text-sm', locked ? 'border-status-yellow-border bg-status-yellow-soft' : 'border-border bg-card')}>
               {locked

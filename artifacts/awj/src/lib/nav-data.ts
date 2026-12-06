@@ -24,14 +24,14 @@ export async function fetchTeacherClasses(teacherId: string) {
   return data as ClassWithCount[];
 }
 
-export type SchoolMember = Pick<Profile, 'id' | 'role' | 'full_name' | 'username' | 'email' | 'approval' | 'disabled' | 'created_at'>;
+export type SchoolMember = Pick<Profile, 'id' | 'role' | 'full_name' | 'username' | 'email' | 'approval' | 'disabled' | 'is_verifier' | 'created_at'>;
 
 export const schoolMembersKey = (schoolId: string | undefined) => ['school-members', schoolId] as const;
 
 export async function fetchSchoolMembers(schoolId: string) {
   const { data, error } = await supabase!
     .from('profiles')
-    .select('id,role,full_name,username,email,approval,disabled,created_at')
+    .select('id,role,full_name,username,email,approval,disabled,is_verifier,created_at')
     .eq('school_id', schoolId)
     .order('created_at', { ascending: false });
   if (error) throw error;

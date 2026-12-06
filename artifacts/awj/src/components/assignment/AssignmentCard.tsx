@@ -12,6 +12,8 @@ export interface AssignmentCardData {
   status: AssignmentStatus;
   subtitle?: string | null;
   kind?: 'official' | 'activity';
+  /** 019: internal verification state (teacher badges). */
+  iv_state?: 'none' | 'pending' | 'changes' | 'approved';
 }
 
 /**
@@ -43,7 +45,13 @@ export function AssignmentCard({
           {a.kind === 'activity' && (
             <span data-testid={`badge-activity-${a.id}`} className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs text-primary">⚡ نشاط صفي</span>
           )}
-          {as === 'teacher' && a.status === 'draft' && (
+          {as === 'teacher' && a.status === 'draft' && a.iv_state === 'pending' && (
+            <span data-testid={`badge-iv-pending-${a.id}`} className="rounded-full bg-status-yellow-soft px-2 py-0.5 text-xs text-status-yellow">بانتظار التحقق</span>
+          )}
+          {as === 'teacher' && a.status === 'draft' && a.iv_state === 'changes' && (
+            <span data-testid={`badge-iv-changes-${a.id}`} className="rounded-full bg-status-red-soft px-2 py-0.5 text-xs text-status-red">أُعيد للتعديل</span>
+          )}
+          {as === 'teacher' && a.status === 'draft' && a.iv_state !== 'pending' && a.iv_state !== 'changes' && (
             <span data-testid={`badge-draft-${a.id}`} className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">مسودة</span>
           )}
         </div>

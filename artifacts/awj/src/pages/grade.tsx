@@ -3,6 +3,7 @@ import { Link, Redirect, useLocation, useParams, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, CheckCircle2, PenLine, RotateCcw, Users } from 'lucide-react';
 import { AppHeader, PageShell } from '@/components/shared';
+import { IvReturnsBanner } from '@/components/grading/IvReturnsBanner';
 import { WorkPanel } from '@/components/grading/WorkPanel';
 import { CriteriaPanel, markKey, type MarkMap } from '@/components/grading/CriteriaPanel';
 import { CommentBank } from '@/components/grading/CommentBank';
@@ -104,6 +105,8 @@ export default function GradePage() {
           </div>
         )}
       </div>
+
+      <IvReturnsBanner assignmentId={id} onOpen={go} />
 
       {assignment.isError || overview.isError || subs.isError || bank.isError ? (
         <ErrorState

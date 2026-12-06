@@ -32,6 +32,13 @@ const TeacherWork = lazy(() => import('@/pages/teacher-work'));
 const StudentResults = lazy(() => import('@/pages/student-results'));
 const StudentScan = lazy(() => import('@/pages/student-scan'));
 const CoordinatorResubmissions = lazy(() => import('@/pages/coordinator-resubmissions'));
+const CoordinatorSamples = lazy(() => import('@/pages/coordinator-samples'));
+const CoordinatorIssues = lazy(() => import('@/pages/coordinator-issues'));
+const IvAssignments = lazy(() => import('@/pages/iv-assignments'));
+const IvAssignmentPage = lazy(() => import('@/pages/iv-assignment'));
+const IvSamples = lazy(() => import('@/pages/iv-samples'));
+const IvSamplePage = lazy(() => import('@/pages/iv-sample'));
+const IvSamplePrint = lazy(() => import('@/pages/iv-sample-print'));
 import {
   Route,
   Switch,
@@ -75,6 +82,28 @@ function Router() {
         <Route path="/coordinator/resubmissions">
           <RequireUser roles={['coordinator']}><CoordinatorResubmissions /></RequireUser>
         </Route>
+        <Route path="/coordinator/samples">
+          <RequireUser roles={['coordinator']}><CoordinatorSamples /></RequireUser>
+        </Route>
+        <Route path="/coordinator/issues">
+          <RequireUser roles={['coordinator']}><CoordinatorIssues /></RequireUser>
+        </Route>
+        {/* Internal verification (019): teacher-verifiers + coordinator; the DB answers AWJ_FORBIDDEN to others. */}
+        <Route path="/quality/assignments">
+          <RequireUser roles={['teacher', 'coordinator']}><IvAssignments /></RequireUser>
+        </Route>
+        <Route path="/quality/assignments/:id">
+          <RequireUser roles={['teacher', 'coordinator']}><IvAssignmentPage /></RequireUser>
+        </Route>
+        <Route path="/quality/samples">
+          <RequireUser roles={['teacher', 'coordinator']}><IvSamples /></RequireUser>
+        </Route>
+        <Route path="/quality/samples/:id/print">
+          <RequireUser roles={['teacher', 'coordinator']}><IvSamplePrint /></RequireUser>
+        </Route>
+        <Route path="/quality/samples/:id">
+          <RequireUser roles={['teacher', 'coordinator']}><IvSamplePage /></RequireUser>
+        </Route>
         <Route path="/t">
           <RequireUser roles={['teacher']}><TeacherHome /></RequireUser>
         </Route>
@@ -99,9 +128,6 @@ function Router() {
         </Route>
         <Route path="/t/export">
           <RequireUser roles={['teacher']}><TeacherWork mode="export" /></RequireUser>
-        </Route>
-        <Route path="/t/sample">
-          <RequireUser roles={['teacher']}><TeacherWork mode="sample" /></RequireUser>
         </Route>
         <Route path="/s/results">
           <RequireUser roles={['student']}><StudentResults /></RequireUser>

@@ -5,6 +5,9 @@ import * as Drawer from '@radix-ui/react-dialog';
 import {
   Award,
   Building2,
+  FileCheck2,
+  Gavel,
+  ShieldCheck,
   ChevronDown,
   ClipboardCheck,
   Columns2,
@@ -42,6 +45,7 @@ import {
   useWorkCounts,
 } from '@/lib/nav-data';
 import { fetchResubmissionRequests, resubmissionsKey } from '@/lib/resubmissions';
+import { canVerify, fetchMySamples, fetchPendingAssignments, mySamplesKey, pendingAssignmentsKey } from '@/lib/iv';
 import { cn } from '@/lib/utils';
 import { NewWorkButton } from '@/components/activity/NewWorkDialog';
 import { AppLogo } from './AppLogo';
@@ -57,7 +61,7 @@ import { NavCount, navItemClass } from './kit';
 const PANEL_LABEL: Record<UserRole, string> = { teacher: 'لوحة الأستاذ', student: 'لوحة الطالب', coordinator: 'لوحة المدير' };
 
 function hasSidebar(path: string) {
-  return path === '/t' || path.startsWith('/t/') || path.startsWith('/s/') || path === '/coordinator' || path.startsWith('/coordinator/') || path === '/profile';
+  return path === '/t' || path.startsWith('/t/') || path.startsWith('/s/') || path === '/coordinator' || path.startsWith('/coordinator/') || (path.startsWith('/quality/') && !path.endsWith('/print')) || path === '/profile';
 }
 
 const ShellContext = createContext<{ openDrawer: () => void } | null>(null);
@@ -346,6 +350,31 @@ function useNavGroups(role: UserRole): NavGroup[] {
   });
   const resubPending = resub.data?.filter((r) => r.status === 'pending').length;
 
+  // Internal verification (019): teacher-verifiers and the coordinator.
+  const verifier = canVerify(profile);
+  const ivPending = useQuery({ queryKey: pendingAssignmentsKey(school?.id), enabled: verifier && !!school?.id, queryFn: fetchPendingAssignments, refetchInterval: 60_000 });
+  const ivMine = useQuery({ queryKey: mySamplesKey(profile?.id), enabled: verifier && !!profile?.id, queryFn: fetchMySamples, refetchInterval: 60_000 });
+  const qualityItems: NavLinkItem[] = verifier
+    ? [
+        {
+          key: 'iv-assignments',
+          label: 'التحقق من الواجبات',
+          icon: ShieldCheck,
+          href: '/quality/assignments',
+          active: (p) => p.startsWith('/quality/assignments'),
+          count: { value: ivPending.data?.filter((a) => !a.own).length, tone: 'yellow', label: 'واجب' },
+        },
+        {
+          key: 'iv-samples',
+          label: 'عيناتي',
+          icon: FileCheck2,
+          href: '/quality/samples',
+          active: (p) => p.startsWith('/quality/samples'),
+          count: { value: ivMine.data?.filter((x) => x.status === 'open').length, tone: 'yellow', label: 'عينة' },
+        },
+      ]
+    : [];
+
   if (role === 'teacher') {
     return [
       {
@@ -404,11 +433,11 @@ function useNavGroups(role: UserRole): NavGroup[] {
           },
         ],
       },
+      ...(qualityItems.length ? [{ title: 'الجودة', items: qualityItems }] : []),
       {
         title: 'التقارير',
         items: [
           { key: 'export', label: 'تصدير العلامات', icon: FileSpreadsheet, href: '/t/export', active: exact('/t/export') },
-          { key: 'sample', label: 'عينة المقيّم الخارجي', icon: Package, href: '/t/sample', active: exact('/t/sample') },
         ],
       },
     ];
@@ -441,6 +470,8 @@ function useNavGroups(role: UserRole): NavGroup[] {
     {
       title: 'الجودة',
       items: [
+        ...qualityItems,
+        { key: 'iv-distribute', label: 'توزيع العينات', icon: Package, href: '/coordinator/samples', active: exact('/coordinator/samples') },
         {
           key: 'resubmissions',
           label: 'الموافقة على إعادة التسليم',
@@ -449,6 +480,7 @@ function useNavGroups(role: UserRole): NavGroup[] {
           active: exact('/coordinator/resubmissions'),
           count: { value: resubPending, tone: 'yellow', label: 'طلب' },
         },
+        { key: 'issues', label: 'القضايا', icon: Gavel, href: '/coordinator/issues', active: exact('/coordinator/issues') },
       ],
     },
     {

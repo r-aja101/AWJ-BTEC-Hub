@@ -57,11 +57,11 @@ export default function TeacherClass() {
     queryFn: async () => {
       const { data, error } = await supabase!
         .from('assignments')
-        .select('id,title,due_at,status,kind')
+        .select('*') // includes iv_state (019) once applied
         .eq('class_id', id)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return data as { id: string; title: string; due_at: string | null; status: AssignmentStatus; kind: WorkKind }[];
+      return data as { id: string; title: string; due_at: string | null; status: AssignmentStatus; kind: WorkKind; iv_state?: 'none' | 'pending' | 'changes' | 'approved' }[];
     },
   });
   const invalidate = () => {

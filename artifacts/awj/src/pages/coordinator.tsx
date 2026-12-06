@@ -11,15 +11,18 @@ import { cn } from '@/lib/utils';
 import { fetchSchoolMembers, isPendingMember, schoolMembersKey, type SchoolMember } from '@/lib/nav-data';
 import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 import { Tour, COORDINATOR_TOUR } from '@/components/shared/Tour';
+import { fetchRoleAudit, roleAuditKey, roleAuditText } from '@/lib/iv';
+import { formatShort } from '@/lib/submissions';
 
 type Member = SchoolMember;
 type Action =
   | { kind: 'approve'; ids: string[]; role: 'student' | 'teacher' }
   | { kind: 'reject'; id: string }
   | { kind: 'role'; id: string; role: 'student' | 'teacher' }
-  | { kind: 'disable'; id: string; disabled: boolean };
+  | { kind: 'disable'; id: string; disabled: boolean }
+  | { kind: 'verifier'; id: string; on: boolean };
 
-const DONE_TEXT: Record<Action['kind'], string> = { approve: 'تم الاعتماد', reject: 'تم الرفض', role: 'تم تغيير الدور', disable: 'تم الحفظ' };
+const DONE_TEXT: Record<Action['kind'], string> = { approve: 'تم الاعتماد', reject: 'تم الرفض', role: 'تم تغيير الدور', disable: 'تم الحفظ', verifier: 'تم الحفظ' };
 
 async function runAction(a: Action) {
   const call =
@@ -29,7 +32,9 @@ async function runAction(a: Action) {
         ? supabase!.rpc('reject_user', { p_id: a.id })
         : a.kind === 'role'
           ? supabase!.rpc('set_user_role', { p_id: a.id, p_role: a.role })
-          : supabase!.rpc('set_user_disabled', { p_id: a.id, p_disabled: a.disabled });
+          : a.kind === 'verifier'
+            ? supabase!.rpc('set_verifier', { p_id: a.id, p_on: a.on })
+            : supabase!.rpc('set_user_disabled', { p_id: a.id, p_disabled: a.disabled });
   const { error } = await call;
   if (error) throw error;
 }
@@ -61,6 +66,7 @@ export default function CoordinatorUsers() {
         });
       }
       void queryClient.invalidateQueries({ queryKey: ['school-members', school?.id] });
+      void queryClient.invalidateQueries({ queryKey: roleAuditKey(school?.id) });
     },
     onError: () => toast({ title: 'تعذّر الحفظ، حاول مرة أخرى', variant: 'destructive' }),
   });
@@ -237,6 +243,7 @@ export default function CoordinatorUsers() {
           )}
         </ul>
       </section>
+      <RoleAudit />
       <Tour id="coordinator" steps={COORDINATOR_TOUR} ready={members.isSuccess} />
     </PageShell>
   );
@@ -258,7 +265,12 @@ function UserActions({ member: m, isMe, busy, onAct }: { member: Member; isMe: b
   }
   const other: 'student' | 'teacher' = m.role === 'teacher' ? 'student' : 'teacher';
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
+      {m.role === 'teacher' && !m.disabled && (
+        <ActionButton tone={m.is_verifier ? 'outline' : 'primary'} size="sm" disabled={busy} onClick={() => onAct({ kind: 'verifier', id: m.id, on: !m.is_verifier })} testId={`button-verifier-${m.id}`}>
+          {m.is_verifier ? 'إلغاء صلاحية التحقق' : 'اجعله مقيّماً داخلياً'}
+        </ActionButton>
+      )}
       {!m.disabled && (
         <ActionButton tone="outline" size="sm" disabled={busy} onClick={() => onAct({ kind: 'role', id: m.id, role: other })} testId={`button-switch-role-${m.id}`}>
           اجعله {ROLE_LABELS[other]}اً
@@ -284,7 +296,9 @@ function StatusChip({ member: m, isMe }: { member: Member; isMe: boolean }) {
       ? { text: 'مرفوض', cls: 'bg-status-red-soft text-status-red' }
       : m.role === 'coordinator'
         ? { text: isMe ? 'أنت' : ROLE_LABELS.coordinator, cls: 'bg-accent text-accent-foreground' }
-        : m.role === 'teacher'
+        : m.role === 'teacher' && m.is_verifier
+          ? { text: 'مقيّم', cls: 'bg-primary text-primary-foreground' }
+          : m.role === 'teacher'
           ? { text: ROLE_LABELS.teacher, cls: 'bg-primary/15 text-primary' }
           : { text: ROLE_LABELS[(m.role ?? 'student') as UserRole], cls: 'bg-status-green-soft text-status-green' };
   return <span data-testid={`chip-status-${m.id}`} className={cn('w-14 shrink-0 rounded-full py-1 text-center text-xs font-medium', view.cls)}>{view.text}</span>;
@@ -343,3 +357,37 @@ function ActionButton({
   );
 }
 
+
+/** "سجل تغييرات الأدوار": every role / approval / disabled / verifier change (role_audit, 019). */
+function RoleAudit() {
+  const { school } = useAuth();
+  const [open, setOpen] = useState(false);
+  const q = useQuery({ queryKey: roleAuditKey(school?.id), enabled: open && !!school?.id, queryFn: fetchRoleAudit });
+  return (
+    <section id="role-audit" className="mt-8 scroll-mt-6 pb-10">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} data-testid="toggle-role-audit" className={btn({ variant: 'ghost', size: 'sm' })}>
+        {open ? '▾' : '▸'} سجل تغييرات الأدوار
+      </button>
+      {open && (
+        <div className="mt-3">
+          {q.isError ? (
+            <ErrorState onRetry={() => void q.refetch()} />
+          ) : !q.data ? (
+            <LoadingBlock rows={2} height="h-12" />
+          ) : q.data.length === 0 ? (
+            <p className="text-sm text-muted-foreground" data-testid="text-no-audit">لا تغييرات بعد</p>
+          ) : (
+            <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-card-border bg-card text-sm" data-testid="list-role-audit">
+              {q.data.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                  <span><span className="font-medium">{r.user}</span> · {roleAuditText(r)}</span>
+                  <span className="text-xs text-muted-foreground">{r.actor ?? 'النظام'} · {formatShort(r.at)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

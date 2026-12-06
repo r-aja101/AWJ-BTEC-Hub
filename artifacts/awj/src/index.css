@@ -290,7 +290,7 @@
 @media print {
   @page { size: A4; margin: 10mm; }
   html, body { background: #fff !important; }
-  .no-print, body:has(.qr-print) [data-print-hide] { display: none !important; }
+  .no-print, body:has(.qr-print) [data-print-hide], body:has(.iv-print) [data-print-hide] { display: none !important; }
   .qr-sheet { width: 100%; height: 270mm; aspect-ratio: auto; break-after: page; padding: 12mm; }
   .qr-sheet:last-child { break-after: auto; }
 }

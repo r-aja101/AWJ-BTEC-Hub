@@ -13,6 +13,8 @@ export interface Profile {
   email: string;
   approval: ApprovalStatus;
   disabled: boolean;
+  /** 019: approved teacher with internal-verifier rights (set by the coordinator). */
+  is_verifier?: boolean;
   decided_at: string | null;
   created_at: string;
 }
