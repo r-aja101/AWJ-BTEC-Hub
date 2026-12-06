@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { dhashOf } from '@/lib/similarity';
+import { dhashOf, textShingleHashes, type SubmissionSimilarityFile } from '@/lib/similarity';
 import {
   SUBMISSIONS_BUCKET,
   classify,
@@ -28,6 +28,7 @@ export interface UploadItem {
   path?: string;
   sha?: string;
   text?: string | null;
+  shingles?: number[] | null;
   /** Image fingerprint for the similarity check (null when the browser could not read it). */
   dhash?: string | null;
   /** PDF/Word the browser could not open ("هذا الملف لا يُفتح"); undefined for reused files (the DB knows). */
@@ -42,6 +43,7 @@ let seq = 0;
 export function useUploads(userId: string, assignmentId: string) {
   const [items, setItems] = useState<UploadItem[]>([]);
   const removed = useRef(new Set<string>());
+  const fingerprints = useRef(new Map<string, Promise<{ text: string | null; shingles: number[]; unreadable: boolean }>>());
 
   const update = useCallback((key: string, patch: Partial<UploadItem>) => {
     setItems((list) => list.map((x) => (x.key === key ? { ...x, ...patch } : x)));
@@ -84,16 +86,21 @@ export function useUploads(userId: string, assignmentId: string) {
           dhash,
         });
         if (type.kind === 'pdf' || type.kind === 'word') {
-          void readText(file, type.kind, original.name)
+          const pending = readText(file, type.kind, original.name)
             .then((read) => {
-              if (!removed.current.has(key)) update(key, { text: read.text, unreadable: read.unreadable });
+              const text = read.text?.slice(0, 20_000) ?? null;
+              const shingles = textShingleHashes(text);
+              if (!removed.current.has(key)) update(key, { text, shingles, unreadable: read.unreadable });
+              return { text, shingles, unreadable: read.unreadable };
             })
             .catch((error) => {
               console.warn('[AWJ] file text extraction failed; submission is unaffected', {
                 kind: type.kind,
                 message: error instanceof Error ? error.message : String(error),
               });
+              return { text: null, shingles: [], unreadable: true };
             });
+          fingerprints.current.set(key, pending);
         }
       } catch (error) {
         console.error('[AWJ] file upload failed', {
@@ -131,12 +138,31 @@ export function useUploads(userId: string, assignmentId: string) {
 
   const remove = useCallback((key: string) => {
     removed.current.add(key);
+    fingerprints.current.delete(key);
     setItems((list) => {
       const it = list.find((x) => x.key === key);
       // Free storage for fresh uploads; files of earlier versions stay (they are part of history).
       if (it?.path && !it.reused) void supabase!.storage.from(SUBMISSIONS_BUCKET).remove([it.path]);
       return list.filter((x) => x.key !== key);
     });
+  }, []);
+
+  const similarityData = useCallback(async (files: UploadItem[]): Promise<SubmissionSimilarityFile[]> => {
+    const pending = files.filter((item) => !item.reused && item.path);
+    return Promise.all(pending.map(async (item) => {
+      const fingerprint = fingerprints.current.get(item.key);
+      const result = fingerprint
+        ? await fingerprint
+        : { text: item.text ?? null, shingles: item.shingles ?? [], unreadable: item.unreadable ?? false };
+      fingerprints.current.delete(item.key);
+      return {
+        path: item.path!,
+        dhash: item.dhash ?? null,
+        extracted_text: result.text,
+        shingles: result.shingles,
+        unreadable: result.unreadable,
+      };
+    }));
   }, []);
 
   /** Start a new version from the files of an earlier one. */
@@ -159,5 +185,5 @@ export function useUploads(userId: string, assignmentId: string) {
     );
   }, []);
 
-  return { items, add, remove, reset };
+  return { items, add, remove, reset, similarityData };
 }

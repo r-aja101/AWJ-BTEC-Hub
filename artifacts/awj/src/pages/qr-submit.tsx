@@ -23,6 +23,7 @@ import {
 } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import { dhashOf } from '@/lib/similarity';
+import { processSubmissionSimilarity } from '@/lib/similarity';
 import { btn } from '@/components/shared/kit';
 
 const MAX_PHOTOS = 10;
@@ -157,7 +158,16 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
     setError(null);
     try {
       const ready = photos.filter((p) => p.status === 'done');
-      setDone(await submitByQr(token, task, ready.map((p) => ({ path: p.path!, sha256: p.sha!, dhash: p.dhash ?? null })), isActivity ? note : undefined, !isActivity && declared));
+      const result = await submitByQr(token, task, ready.map((p) => ({ path: p.path!, sha256: p.sha!, dhash: p.dhash ?? null })), isActivity ? note : undefined, !isActivity && declared);
+      setDone(result);
+      if (!isActivity) {
+        void processSubmissionSimilarity(result.id).catch((cause) => {
+          console.warn('[AWJ] deferred similarity processing failed after QR submission', {
+            submissionId: result.id,
+            message: cause instanceof Error ? cause.message : String(cause),
+          });
+        });
+      }
     } catch (e) {
       const message = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? '');
       console.error('[AWJ] submit_by_qr failed', { assignmentId: info.assignment_id, message });

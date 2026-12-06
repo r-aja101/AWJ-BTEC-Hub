@@ -120,6 +120,53 @@ export const resolvePair = (pairId: string, status: 'not_copy' | 'confirmed') =>
   call<SimPair>('similarity_resolve', { p_pair: pairId, p_status: status });
 export const askBoth = (pairId: string, question: string) => call<number>('similarity_ask', { p_pair: pairId, p_question: question });
 
+export interface SubmissionSimilarityFile {
+  path: string;
+  dhash: string | null;
+  extracted_text: string | null;
+  shingles: number[] | null;
+  unreadable: boolean;
+}
+
+/** Browser-side FNV-1a hashes of normalized three-word shingles (same as sim_hash in SQL). */
+export function textShingleHashes(text: string | null | undefined): number[] {
+  if (!text) return [];
+  const normalized = text
+    .slice(0, 20_000)
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  if (!normalized) return [];
+  const words = normalized.split(/\s+/);
+  const hashes = new Set<number>();
+  const encoder = new TextEncoder();
+  for (let i = 0; i + 2 < words.length; i++) {
+    let hash = 2166136261;
+    for (const byte of encoder.encode(`${words[i]} ${words[i + 1]} ${words[i + 2]}`)) {
+      hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+    }
+    hashes.add(hash | 0);
+  }
+  return [...hashes];
+}
+
+/** Called only after submit_assignment has committed; a failed comparison cannot undo the submission. */
+export async function processSubmissionSimilarity(submissionId: string, files: SubmissionSimilarityFile[] = []) {
+  if (files.length) {
+    const { error } = await supabase!.rpc('store_submission_similarity_data', {
+      p_submission: submissionId,
+      p_files: files,
+    });
+    if (error) throw error;
+  }
+  const { error } = await supabase!.rpc('refresh_submission_similarity', { p_submission: submissionId });
+  if (error) throw error;
+}
+
 // ---------------------------------------------------------------- shared words (same normalization as SQL sim_normalize)
 
 const norm = (w: string) =>

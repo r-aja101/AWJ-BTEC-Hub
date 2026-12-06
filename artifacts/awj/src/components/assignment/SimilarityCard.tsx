@@ -7,7 +7,7 @@ import { btn } from '@/components/shared/kit';
 
 /** Assignment page: open similarity pairs + the record of confirmed copies (teacher only). */
 export function SimilarityCard({ assignmentId }: { assignmentId: string }) {
-  const q = useQuery({ queryKey: ['similarity', assignmentId], queryFn: () => fetchSimilarity(assignmentId) });
+  const q = useQuery({ queryKey: ['similarity', assignmentId], queryFn: () => fetchSimilarity(assignmentId), refetchInterval: 5000 });
   const pairs = q.data?.pairs ?? [];
   if (!q.data || pairs.length === 0) return null;
   const open = pairs.filter((p) => p.status === 'open');

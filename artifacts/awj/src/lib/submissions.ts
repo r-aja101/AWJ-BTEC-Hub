@@ -4,7 +4,7 @@ import type { StatusTone } from '@/components/shared';
 export const SUBMISSIONS_BUCKET = 'submission-files';
 export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 export const MAX_OTHER_BYTES = 10 * 1024 * 1024;
-export const MAX_TEXT_CHARS = 200_000;
+export const MAX_TEXT_CHARS = 20_000;
 
 export type FileKind = 'image' | 'pdf' | 'word' | 'powerpoint' | 'video';
 

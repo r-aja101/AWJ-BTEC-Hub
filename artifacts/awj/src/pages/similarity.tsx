@@ -40,7 +40,12 @@ export default function SimilarityPage() {
       return data as { id: string; title: string; kind: string } | null;
     },
   });
-  const list = useQuery({ queryKey: ['similarity', id], queryFn: () => fetchSimilarity(id), enabled: title.data?.kind === 'official' });
+  const list = useQuery({
+    queryKey: ['similarity', id],
+    queryFn: () => fetchSimilarity(id),
+    enabled: title.data?.kind === 'official',
+    refetchInterval: 5000,
+  });
 
   if (profile && !(isActive(profile) && profile.role === 'teacher')) return <Redirect to={homePathFor(profile)} replace />;
   if (title.isSuccess && !title.data) return <Redirect to="/t" replace />;
