@@ -14,7 +14,8 @@ import { AppShell } from '@/components/shared/AppSidebar';
 
 // Signed-in pages load on demand: guests (landing / login / signup) never download them.
 const WaitingHome = lazy(() => import('@/pages/waiting-home'));
-const CoordinatorHome = lazy(() => import('@/pages/coordinator'));
+const CoordinatorDashboard = lazy(() => import('@/pages/coordinator-dashboard'));
+const CoordinatorUsers = lazy(() => import('@/pages/coordinator'));
 const TeacherHome = lazy(() => import('@/pages/teacher-home'));
 const StudentJoin = lazy(() => import('@/pages/student-join'));
 const TeacherClass = lazy(() => import('@/pages/teacher-class'));
@@ -66,7 +67,10 @@ function Router() {
           <RequireUser><ProfilePage /></RequireUser>
         </Route>
         <Route path="/coordinator">
-          <RequireUser roles={['coordinator']}><CoordinatorHome /></RequireUser>
+          <RequireUser roles={['coordinator']}><CoordinatorDashboard /></RequireUser>
+        </Route>
+        <Route path="/coordinator/users">
+          <RequireUser roles={['coordinator']}><CoordinatorUsers /></RequireUser>
         </Route>
         <Route path="/coordinator/resubmissions">
           <RequireUser roles={['coordinator']}><CoordinatorResubmissions /></RequireUser>

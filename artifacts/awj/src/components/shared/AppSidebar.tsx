@@ -434,8 +434,8 @@ function useNavGroups(role: UserRole): NavGroup[] {
       title: 'الإدارة',
       items: [
         { key: 'home', label: 'الرئيسية', icon: House, href: '/coordinator', active: exact('/coordinator') },
-        { key: 'users', label: 'المستخدمون', icon: Users, href: '/coordinator', section: 'users' },
-        { key: 'pending', label: 'بانتظار الاعتماد', icon: UserCheck, href: '/coordinator', section: 'pending', count: { value: pending, tone: 'yellow', label: 'طلب' } },
+        { key: 'users', label: 'المستخدمون', icon: Users, href: '/coordinator/users', section: 'users', active: exact('/coordinator/users') },
+        { key: 'pending', label: 'بانتظار الاعتماد', icon: UserCheck, href: '/coordinator/users', section: 'pending', count: { value: pending, tone: 'yellow', label: 'طلب' } },
       ],
     },
     {
@@ -453,7 +453,7 @@ function useNavGroups(role: UserRole): NavGroup[] {
     },
     {
       title: 'الإعداد',
-      items: [{ key: 'school', label: 'بيانات المدرسة وكودها', icon: Building2, href: '/coordinator', section: 'school-code' }],
+      items: [{ key: 'school', label: 'بيانات المدرسة وكودها', icon: Building2, href: '/coordinator/users', section: 'school-code' }],
     },
   ];
 }

@@ -34,7 +34,8 @@ async function runAction(a: Action) {
   if (error) throw error;
 }
 
-export default function CoordinatorHome() {
+/** Users page (/coordinator/users): approvals, school code / signup link, all members. */
+export default function CoordinatorUsers() {
   const { profile, school } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
