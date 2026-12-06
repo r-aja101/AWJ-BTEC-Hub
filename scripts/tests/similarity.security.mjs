@@ -118,7 +118,13 @@ try {
   await processSimilarity(s1, s1v1, s1Files);
   ok((await service(`submission_files?select=dhash&path=eq.${img1.path}`))[0]?.dhash === H, 'submit_assignment stores the browser dHash of an image');
   const bad = await file(s5, a1, tB, 'image', { dhash: 'not-a-hash' });
-  ok((await submit(s5, a1, [await file(s5, a1, tA, 'pdf', { text: OTHER }), bad])).status === 200, 's5 submits unrelated work (invalid dHash string)');
+  const longText = Array.from({ length: 6000 }, (_, i) => `word${String(i).padStart(5, '0')}`).join(' ');
+  const longDoc = await file(s5, a1, tA, 'pdf', { text: longText });
+  const otherDoc = await file(s5, a1, tA, 'pdf', { text: OTHER });
+  ok((await submit(s5, a1, [otherDoc, longDoc, bad])).status === 200, 's5 submits unrelated work (invalid dHash string)');
+  const storedLongDoc = (await service(`submission_files?select=extracted_text,shingles&path=eq.${longDoc.path}`))[0];
+  ok(storedLongDoc?.extracted_text?.length === 20000 && storedLongDoc.shingles.length > 1000 && storedLongDoc.shingles.length <= 7000,
+    'long text is capped at 20,000 characters and stored as bounded hashes');
   ok((await service(`submission_files?select=dhash&path=eq.${bad.path}`))[0]?.dhash === null, 'an invalid dHash is ignored (stored as null)');
   ok((await pairsOf(a1)).length === 0, 'no pair for unrelated work');
 
