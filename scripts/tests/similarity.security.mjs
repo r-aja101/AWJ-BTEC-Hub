@@ -42,9 +42,9 @@ const textShingleHashes = (text) => {
   }
   return [...hashes];
 };
-const submit = async (s, a, files) => {
-  const result = await rpc('submit_assignment', { p_declared: true, p_assignment: a, p_files: files, p_answers: [] }, s.token);
-  if (result.status !== 200) return result;
+const submitRaw = (s, a, files) =>
+  rpc('submit_assignment', { p_declared: true, p_assignment: a, p_files: files, p_answers: [] }, s.token);
+const processSimilarity = async (s, result, files) => {
   const fingerprintFiles = files.map((f) => ({
     path: f.path,
     dhash: f.dhash ?? null,
@@ -53,9 +53,14 @@ const submit = async (s, a, files) => {
     unreadable: f.unreadable ?? false,
   }));
   const stored = await rpc('store_submission_similarity_data', { p_submission: result.json.id, p_files: fingerprintFiles }, s.token);
-  if (stored.status !== 200) throw new Error(`store fingerprints failed: ${err(stored)}`);
+  if (stored.status < 200 || stored.status >= 300) throw new Error(`store fingerprints failed (${stored.status}): ${err(stored)}`);
   const refreshed = await rpc('refresh_submission_similarity', { p_submission: result.json.id }, s.token);
-  if (refreshed.status !== 200) throw new Error(`refresh similarity failed: ${err(refreshed)}`);
+  if (refreshed.status < 200 || refreshed.status >= 300) throw new Error(`refresh similarity failed (${refreshed.status}): ${err(refreshed)}`);
+};
+const submit = async (s, a, files) => {
+  const result = await submitRaw(s, a, files);
+  if (result.status !== 200) return result;
+  await processSimilarity(s, result, files);
   return result;
 };
 const pairsOf = (a) => service(`similarity_pairs?select=*&assignment_id=eq.${a}`);
@@ -103,11 +108,14 @@ try {
   // ------------------------------------------------ submissions
   const shared = `same bytes ${randomUUID()}`;
   const img1 = await file(s1, a1, tB, 'image', { dhash: H });
-  const s1v1 = await submit(s1, a1, [await file(s1, a1, tA, 'pdf', { body: shared, text: TEXT }), img1]);
+  const s1Files = [await file(s1, a1, tA, 'pdf', { body: shared, text: TEXT }), img1];
+  const s1v1 = await submitRaw(s1, a1, s1Files);
   ok(s1v1.status === 200, 's1 submits PDF + image (with dHash)');
+  ok((await pairsOf(a1)).length === 0, 'submission commits before similarity comparison runs');
   ok(failed(await rpc('store_submission_similarity_data', { p_submission: s1v1.json.id, p_files: [] }, s2.token))
      && failed(await rpc('refresh_submission_similarity', { p_submission: s1v1.json.id }, s2.token)),
      'another student cannot store fingerprints or refresh this submission');
+  await processSimilarity(s1, s1v1, s1Files);
   ok((await service(`submission_files?select=dhash&path=eq.${img1.path}`))[0]?.dhash === H, 'submit_assignment stores the browser dHash of an image');
   const bad = await file(s5, a1, tB, 'image', { dhash: 'not-a-hash' });
   ok((await submit(s5, a1, [await file(s5, a1, tA, 'pdf', { text: OTHER }), bad])).status === 200, 's5 submits unrelated work (invalid dHash string)');

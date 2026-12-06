@@ -54,6 +54,7 @@ begin
 end
 $$;
 
+drop trigger if exists submission_files_cap_text on public.submission_files;
 create trigger submission_files_cap_text
 before insert or update of extracted_text on public.submission_files
 for each row execute function public.cap_submission_text();
@@ -80,6 +81,7 @@ begin
 end
 $$;
 
+drop trigger if exists submission_files_copy_fingerprints on public.submission_files;
 create trigger submission_files_copy_fingerprints
 before insert on public.submission_files
 for each row execute function public.copy_submission_fingerprints();
