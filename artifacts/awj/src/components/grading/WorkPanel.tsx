@@ -1,5 +1,6 @@
 import { Users } from 'lucide-react';
 import { SubmittedFiles } from '@/components/submission/SubmittedFiles';
+import { CheckWarning } from '@/components/submission/CheckWarning';
 import type { AssignmentFull } from '@/lib/assignments';
 import { formatShort, type Submission } from '@/lib/submissions';
 
@@ -13,6 +14,7 @@ export function WorkPanel({ a, s, isGroup }: { a: AssignmentFull; s: Submission;
         {isGroup && (
           <span className="inline-flex items-center gap-1"> · <Users className="h-3.5 w-3.5" /> سلّمها {s.submitter_name}</span>
         )}
+        {' '}<CheckWarning report={s.check_report} testId="icon-check-grade" />
       </p>
       {a.tasks.map((t) => {
         const files = s.files.filter((f) => f.task_id === t.id);

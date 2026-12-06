@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'wouter';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, CheckCircle2, Clock, ImagePlus, Loader2, Plus, Users, X } from 'lucide-react';
 import { AppLogo } from '@/components/shared';
 import { useAuth } from '@/contexts/auth';
@@ -12,6 +12,7 @@ import {
   SUBMISSIONS_BUCKET,
   classify,
   compressImage,
+  fetchSubmissions,
   fileProblem,
   newUploadPath,
   sha256Hex,
@@ -156,6 +157,7 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
         <p className="mt-4 font-display text-2xl font-bold">✅ وصل للأستاذ — النسخة <span className="num">{done.version}</span></p>
         {!isActivity && <p className="mt-2 text-muted-foreground">Task {done.task_letter}{current?.title ? ` · ${current.title}` : ''}</p>}
         {done.is_late && <p className="mt-2 text-sm text-status-yellow">سُلّم متأخراً</p>}
+        {!isActivity && <AnswerNow assignmentId={info.assignment_id} onSaved={(version) => setDone({ ...done, version })} />}
         <Link href={`/s/assignments/${info.assignment_id}`} data-testid="link-open-assignment" className="mt-8 inline-block text-sm text-primary hover:underline">
           {isActivity ? 'افتح النشاط' : 'افتح الواجب'}
         </Link>
@@ -289,6 +291,88 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Official work only: an understanding question left blank in the latest version →
+ * "باقي عليك سؤال فهم — جاوب الآن" (optional). Saving = a new version with the same files.
+ */
+function AnswerNow({ assignmentId, onSaved }: { assignmentId: string; onSaved: (version: number) => void }) {
+  const queryClient = useQueryClient();
+  const subs = useQuery({ queryKey: ['submissions', assignmentId], queryFn: () => fetchSubmissions(assignmentId) });
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const latest = subs.data?.find((x) => x.is_latest);
+  const blank = (latest?.answers ?? []).filter((x) => !x.answer.trim());
+  if (!latest || blank.length === 0) return null;
+
+  async function save() {
+    if (!latest) return;
+    setSaving(true);
+    setError(null);
+    const { data, error: e } = await supabase!.rpc('submit_assignment', {
+      p_assignment: assignmentId,
+      p_files: latest.files.map((f) => ({ task_id: f.task_id, path: f.path, file_name: f.file_name, sha256: f.sha256 })),
+      p_answers: latest.answers.map((x) => ({ question_id: x.question_id, answer: (draft[x.question_id] ?? x.answer).trim() })),
+      // p_confirmed omitted: the previous version's confirmations are kept
+    });
+    setSaving(false);
+    if (e) return setError(qrErrorMessage(e.message));
+    setOpen(false);
+    setDraft({});
+    onSaved((data as { version: number }).version);
+    await queryClient.invalidateQueries({ queryKey: ['submissions', assignmentId] });
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        data-testid="button-answer-now"
+        className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl border border-status-yellow-border bg-status-yellow-soft px-4 text-sm font-semibold text-status-yellow"
+      >
+        {blank.length === 1 ? 'باقي عليك سؤال فهم' : `باقي عليك ${blank.length} أسئلة فهم`} — جاوب الآن
+      </button>
+    );
+  }
+  const filled = blank.some((q) => (draft[q.question_id] ?? '').trim());
+  return (
+    <div className="mt-6 flex flex-col gap-4 text-start" data-testid="form-answer-now">
+      {blank.map((q) => (
+        <label key={q.question_id} className="flex flex-col gap-2">
+          <span dir="auto" className="text-sm font-medium">{q.position}. {q.question}</span>
+          <textarea
+            value={draft[q.question_id] ?? ''}
+            onChange={(e) => setDraft((d) => ({ ...d, [q.question_id]: e.target.value }))}
+            maxLength={3000}
+            rows={3}
+            dir="auto"
+            data-testid={`input-answer-now-${q.position}`}
+            className="rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
+          />
+        </label>
+      ))}
+      {error && <p className="text-sm text-status-red">{error}</p>}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => void save()}
+          disabled={saving || !filled}
+          data-testid="button-save-answers"
+          className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-primary-foreground disabled:opacity-50"
+        >
+          {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+          احفظ الجواب
+        </button>
+        <button type="button" onClick={() => setOpen(false)} disabled={saving} className="h-12 rounded-xl border border-border px-4 text-sm">
+          لاحقاً
+        </button>
+      </div>
     </div>
   );
 }

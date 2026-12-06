@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { ChevronDown, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
 import { MAX_CHECKS, MAX_FILE_MB, MAX_QUESTIONS, type SubmissionMode } from '@/lib/assignments';
 import { cn } from '@/lib/utils';
-import type { EditorState, Errors } from './editor-state';
+import { newCheck, type EdCheck, type EditorState, type Errors } from './editor-state';
+import { CHECK_KIND_LABELS, FILE_TYPE_LABELS, type CheckFileType, type CheckKind } from '@/lib/precheck';
 
 /** Collapsed "خيارات إضافية": questions, checks, late, file, individual/group. */
 export function ExtraOptions({
@@ -25,7 +26,7 @@ export function ExtraOptions({
   const shownFile = state.newFile?.name ?? state.file?.name ?? null;
   const summary = [
     state.questions.filter((q) => q.trim()).length && `${state.questions.filter((q) => q.trim()).length} أسئلة فهم`,
-    state.checklist.filter((c) => c.trim()).length && `${state.checklist.filter((c) => c.trim()).length} شروط`,
+    state.checklist.filter((c) => c.value.trim()).length && `${state.checklist.filter((c) => c.value.trim()).length} شروط`,
     state.allowLate && 'يسمح بالتأخير',
     shownFile && 'ملف',
     state.mode === 'group' && 'تسليم بالمجموعة',
@@ -96,18 +97,8 @@ export function ExtraOptions({
             onChange={(questions) => onChange({ questions })}
           />
 
-          {/* Extra checks */}
-          <TextList
-            label="شروط الفحص"
-            hint="تُفحص قبل أن يسلّم الطالب"
-            items={state.checklist}
-            max={MAX_CHECKS}
-            prefix="c"
-            addLabel="شرط"
-            placeholder="مثال: أرفق صورة للمخطط"
-            errors={errors}
-            onChange={(checklist) => onChange({ checklist })}
-          />
+          {/* Pre-submit conditions */}
+          <ChecksEditor items={state.checklist} errors={errors} onChange={(checklist) => onChange({ checklist })} />
 
           {/* File */}
           <div>
@@ -227,6 +218,78 @@ function TextList({
           <Plus className="h-4 w-4" />
           {addLabel}
         </button>
+      )}
+    </div>
+  );
+}
+
+const FIELD = 'h-11 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/25';
+
+/** "شروط الفحص": + أضف شرط → pick a kind → one value field. */
+function ChecksEditor({ items, errors, onChange }: { items: EdCheck[]; errors: Errors; onChange: (items: EdCheck[]) => void }) {
+  const [picking, setPicking] = useState(false);
+  const set = (k: string, value: string) => onChange(items.map((x) => (x.key === k ? { ...x, value } : x)));
+  return (
+    <div data-testid="section-checks">
+      <div className="mb-2 flex items-baseline gap-2">
+        <span className="text-sm font-medium">شروط الفحص</span>
+        <span className="text-xs text-muted-foreground">تُفحص قبل أن يسلّم الطالب</span>
+      </div>
+      <div className="flex flex-col gap-2">
+        {items.map((c, i) => {
+          const err = errors[`c:${c.key}`];
+          const cls = cn(FIELD, err ? 'border-status-red' : 'border-input');
+          return (
+            <div key={c.key}>
+              <div className="flex items-center gap-2">
+                <span className="w-24 shrink-0 text-xs text-muted-foreground">{CHECK_KIND_LABELS[c.kind]}</span>
+                {c.kind === 'confirm' ? (
+                  <input value={c.value} onChange={(e) => set(c.key, e.target.value)} placeholder="مثال: أضفت صورة الطبق النهائي" dir="auto"
+                    aria-label={`شرط ${i + 1}`} aria-invalid={!!err} data-testid={`input-c-${i}`} className={cls} />
+                ) : c.kind === 'file_type' ? (
+                  <select value={c.value} onChange={(e) => set(c.key, e.target.value)} aria-label={`شرط ${i + 1}`} data-testid={`input-c-${i}`} className={cls}>
+                    {(Object.keys(FILE_TYPE_LABELS) as CheckFileType[]).map((t) => (
+                      <option key={t} value={t}>{FILE_TYPE_LABELS[t]} واحد على الأقل</option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <input value={c.value} onChange={(e) => set(c.key, e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" dir="ltr"
+                      aria-label={`شرط ${i + 1}`} aria-invalid={!!err} data-testid={`input-c-${i}`} className={cn(cls, 'max-w-28 text-center num')} />
+                    <span className="text-sm text-muted-foreground">{c.kind === 'min_files' ? 'ملفات على الأقل' : 'كلمة على الأقل في ملفات PDF/Word'}</span>
+                  </div>
+                )}
+                <button type="button" onClick={() => onChange(items.filter((x) => x.key !== c.key))} aria-label="حذف" data-testid={`button-remove-c-${i}`}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-status-red-soft hover:text-status-red">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+              {err && <p className="mt-1 text-xs text-status-red">{err}</p>}
+            </div>
+          );
+        })}
+      </div>
+      {items.length < MAX_CHECKS && (
+        picking ? (
+          <div className="mt-2 flex flex-wrap gap-2" data-testid="check-kind-picker">
+            {(Object.keys(CHECK_KIND_LABELS) as CheckKind[]).map((k) => (
+              <button key={k} type="button" data-testid={`button-add-check-${k}`}
+                onClick={() => { onChange([...items, newCheck(k)]); setPicking(false); }}
+                className="h-10 rounded-lg border border-border px-3 text-sm hover:border-primary/60 hover:text-primary">
+                {CHECK_KIND_LABELS[k]}
+              </button>
+            ))}
+            <button type="button" onClick={() => setPicking(false)} aria-label="إلغاء" className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setPicking(true)} data-testid="button-add-c"
+            className="mt-2 inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-primary hover:bg-primary/10">
+            <Plus className="h-4 w-4" />
+            أضف شرط
+          </button>
+        )
       )}
     </div>
   );

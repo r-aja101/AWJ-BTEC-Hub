@@ -79,6 +79,14 @@ export async function sha256Hex(blob: Blob): Promise<string> {
 
 /** Plain text of PDF / .docx files for the similarity check later. Never throws. */
 export async function extractText(file: Blob, kind: FileKind, name: string): Promise<string | null> {
+  return (await readText(file, kind, name)).text;
+}
+
+/**
+ * Text of a PDF / DOCX. `unreadable` = the file could not be opened at all (broken / not really a PDF or DOCX);
+ * a PDF that opens but has no text (scanned) is fine.
+ */
+export async function readText(file: Blob, kind: FileKind, name: string): Promise<{ text: string | null; unreadable: boolean }> {
   try {
     let text = '';
     if (kind === 'pdf') {
@@ -98,12 +106,12 @@ export async function extractText(file: Blob, kind: FileKind, name: string): Pro
       const r = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
       text = r.value;
     } else {
-      return null;
+      return { text: null, unreadable: false };
     }
     text = text.replace(/\s+\n/g, '\n').trim();
-    return text ? text.slice(0, MAX_TEXT_CHARS) : null;
+    return { text: text ? text.slice(0, MAX_TEXT_CHARS) : null, unreadable: false };
   } catch {
-    return null;
+    return { text: null, unreadable: true };
   }
 }
 
@@ -174,6 +182,8 @@ export interface Submission {
   answers: SubmissionAnswer[];
   files: SubmissionFile[];
   source?: 'web' | 'qr';
+  /** Pre-submit check saved with the version (official work; null before milestone 8). */
+  check_report?: import('@/lib/precheck').CheckReport | null;
   /** Student's short comment (scan & submit). */
   note?: string | null;
   /** Class activities only: the teacher's quick reaction. */

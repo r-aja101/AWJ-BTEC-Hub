@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import type { AssignmentFull } from '@/lib/assignments';
 import { fetchSubmissions, formatShort, type Submission } from '@/lib/submissions';
 import { SubmittedFiles } from './SubmittedFiles';
+import { CheckWarning } from './CheckWarning';
 import { GradeLetter } from '@/components/grading/GradeLetter';
 import { useToast } from '@/hooks/use-toast';
 import { RESULT_LABEL, RESULT_TONE, addNoteToMany, fetchOverview, gradingErrorMessage, type OverviewItem } from '@/lib/grading';
@@ -150,7 +151,10 @@ export function SubmissionsTable({ a }: { a: AssignmentFull }) {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <div dir="auto" className="font-medium">{r.name}</div>
+                    <div className="flex items-center gap-1">
+                      <span dir="auto" className="font-medium">{r.name}</span>
+                      {r.latest && <CheckWarning report={r.latest.check_report} testId={`icon-check-${r.key}`} />}
+                    </div>
                     {r.detail && <div className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{r.detail}</div>}
                   </td>
                   <td className="px-4 py-3"><StatusBadge tone={r.status.tone} label={r.status.label} /></td>
@@ -275,6 +279,7 @@ function SubmissionDetail({ a, row, isGroup }: { a: AssignmentFull; row: Row; is
           {isGroup && (
             <span className="inline-flex items-center gap-1"> · <Users className="h-3.5 w-3.5" /> سلّمها {s.submitter_name}</span>
           )}
+          {' '}<CheckWarning report={s.check_report} testId="icon-check-detail" />
         </p>
         {row.history.length > 1 && (
           <div className="mt-3 flex flex-wrap gap-2">

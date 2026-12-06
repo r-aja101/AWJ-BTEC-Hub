@@ -13,6 +13,7 @@ import {
   type CriterionVerb,
   type SubmissionMode,
 } from '@/lib/assignments';
+import type { CheckKind } from '@/lib/precheck';
 
 export interface EdCriterion {
   key: string;
@@ -38,13 +39,20 @@ export interface EdTask {
   criteria: EdCriterion[];
 }
 
+/** One teacher condition. `value` = the statement for 'confirm', a number, or a file type. */
+export interface EdCheck {
+  key: string;
+  kind: CheckKind;
+  value: string;
+}
+
 export interface EditorState {
   classId: string;
   title: string;
   dueLocal: string;
   tasks: EdTask[];
   questions: string[];
-  checklist: string[];
+  checklist: EdCheck[];
   allowLate: boolean;
   mode: SubmissionMode;
   /** File already stored with the draft. */
@@ -57,6 +65,10 @@ export type Errors = Record<string, string>;
 
 let seq = 0;
 const key = () => `k${++seq}`;
+
+export function newCheck(kind: CheckKind): EdCheck {
+  return { key: key(), kind, value: kind === 'min_files' ? '2' : kind === 'min_words' ? '300' : kind === 'file_type' ? 'pdf' : '' };
+}
 
 export function newCriterion(level: CriterionLevel = 'P'): EdCriterion {
   return { key: key(), level, code: '', codeEdited: false, description: '', verb: null, verbEdited: false };
@@ -124,7 +136,7 @@ export function fromAssignment(a: AssignmentFull): EditorState {
     dueLocal: a.due_at ? isoToAmmanLocal(a.due_at) : defaultDueLocal(),
     tasks: fixed.length ? fixed : [newTask(0)],
     questions: a.understanding_questions.map((q) => q.question),
-    checklist: a.checklist_items.map((c) => c.text),
+    checklist: a.checklist_items.map((c) => ({ key: key(), kind: c.kind, value: c.kind === 'confirm' ? c.text : (c.value ?? '') })),
     allowLate: a.allow_late,
     mode: a.submission_mode,
     file: a.file_path && a.file_name ? { path: a.file_path, name: a.file_name } : null,
@@ -146,7 +158,7 @@ export interface Payload {
     criteria: { id?: string; level: CriterionLevel; code: string; description: string; verb: CriterionVerb | null }[];
   }[];
   questions: string[];
-  checklist: string[];
+  checklist: { kind: CheckKind; value: string | null; text: string }[];
 }
 
 /**
@@ -208,12 +220,20 @@ export function validate(
     if (v.length < 2 || v.length > 500) errors[`q:${i}`] = 'من 2 إلى 500 حرف';
     questions.push(v);
   });
-  const checklist: string[] = [];
-  s.checklist.slice(0, MAX_CHECKS).forEach((c, i) => {
-    const v = c.trim();
-    if (!v) return;
-    if (v.length < 2 || v.length > 200) errors[`c:${i}`] = 'من 2 إلى 200 حرف';
-    checklist.push(v);
+  const checklist: Payload['checklist'] = [];
+  s.checklist.slice(0, MAX_CHECKS).forEach((c) => {
+    const v = c.value.trim();
+    if (c.kind === 'confirm') {
+      if (!v) return; // blank statement: dropped
+      if (v.length < 2 || v.length > 200) errors[`c:${c.key}`] = 'من 2 إلى 200 حرف';
+      checklist.push({ kind: 'confirm', value: null, text: v });
+      return;
+    }
+    const n = Number(v);
+    if (c.kind === 'min_files' && !(Number.isInteger(n) && n >= 1 && n <= 30)) errors[`c:${c.key}`] = 'رقم من 1 إلى 30';
+    else if (c.kind === 'min_words' && !(Number.isInteger(n) && n >= 1 && n <= 20000)) errors[`c:${c.key}`] = 'رقم من 1 إلى 20000';
+    else if (c.kind === 'file_type' && !v) errors[`c:${c.key}`] = 'اختر نوع الملف';
+    checklist.push({ kind: c.kind, value: c.kind === 'file_type' ? v : String(n), text: '' });
   });
 
   if (publish && s.mode === 'group' && classGroups === 0) errors.mode = 'وزّع طلاب الصف على مجموعات أولاً';

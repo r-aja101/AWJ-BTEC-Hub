@@ -4,7 +4,7 @@ import {
   SUBMISSIONS_BUCKET,
   classify,
   compressImage,
-  extractText,
+  readText,
   fileProblem,
   newUploadPath,
   sha256Hex,
@@ -26,6 +26,8 @@ export interface UploadItem {
   path?: string;
   sha?: string;
   text?: string | null;
+  /** PDF/Word the browser could not open ("هذا الملف لا يُفتح"); undefined for reused files (the DB knows). */
+  unreadable?: boolean;
   /** Already part of an earlier version (kept when submitting a new version). */
   reused: boolean;
 }
@@ -52,16 +54,16 @@ export function useUploads(userId: string, assignmentId: string) {
         update(key, { size: file.size, stage: 'upload' });
 
         const path = newUploadPath(userId, assignmentId, original.name);
-        const [sha, text] = await Promise.all([
+        const [sha, read] = await Promise.all([
           sha256Hex(file),
-          extractText(file, type.kind, original.name),
+          readText(file, type.kind, original.name),
           uploadWithProgress(path, file, classify(file)?.mime ?? type.mime, (p) => update(key, { progress: p })),
         ]);
         if (removed.current.has(key)) {
           void supabase!.storage.from(SUBMISSIONS_BUCKET).remove([path]);
           return;
         }
-        update(key, { status: 'done', progress: 1, path, sha, text });
+        update(key, { status: 'done', progress: 1, path, sha, text: read.text, unreadable: read.unreadable });
       } catch {
         update(key, { status: 'error', error: 'تعذّر رفع الملف، احذفه وحاول مرة أخرى' });
       }

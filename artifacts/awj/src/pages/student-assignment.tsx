@@ -4,16 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CalendarClock, CheckCircle2, ChevronDown, Clock, HelpCircle, Lock, RefreshCw, Users } from 'lucide-react';
 import { AppHeader, PageShell, STATUS_CLASSES, StatusBadge } from '@/components/shared';
 import { AssignmentView } from '@/components/assignment/AssignmentView';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { PrecheckDialog } from '@/components/submission/PrecheckDialog';
+import { precheck, type PrecheckResult } from '@/lib/precheck';
 import { SubmittedFiles } from '@/components/submission/SubmittedFiles';
 import { MyResultCard } from '@/components/grading/MyResultCard';
 import { StudentActivity } from '@/components/activity/StudentActivity';
@@ -163,7 +155,8 @@ function Workspace({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [justSubmitted, setJustSubmitted] = useState<number | null>(null);
-  const [confirmBlank, setConfirmBlank] = useState(0);
+  const [report, setReport] = useState<PrecheckResult | null>(null);
+  const [confirmed, setConfirmed] = useState<number[]>([]);
 
   const status =
     myResult?.is_latest
@@ -185,34 +178,50 @@ function Workspace({
     setComposing(true);
   }
 
-  async function submit(force = false) {
+  const readyFiles = () => uploads.items.filter((x) => x.status === 'done' && x.path && x.sha);
+  const answerList = () => a.understanding_questions.map((q) => ({ question_id: q.id, answer: (answers[q.id] ?? '').trim() }));
+
+  /** "سلّم": first the pre-submit check (nothing is saved), then the dialog decides. */
+  async function check() {
     const errs: Record<string, string> = {};
     if (uploads.items.some((x) => x.status === 'working')) errs.form = 'انتظر حتى يكتمل رفع الملفات';
-    const done = uploads.items.filter((x) => x.status === 'done' && x.path && x.sha);
+    const done = readyFiles();
     if (!errs.form && done.length === 0) errs.form = 'ارفع ملفاً واحداً على الأقل';
     setErrors(errs);
     if (Object.keys(errs).length) {
       document.querySelector('[data-error="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    // Understanding answers are optional, but warn first (the teacher's radar flags blanks).
-    const blank = a.understanding_questions.filter((q) => !(answers[q.id] ?? '').trim()).length;
-    if (blank > 0 && !force) {
-      setConfirmBlank(blank);
-      return;
+    setBusy(true);
+    try {
+      setReport(
+        await precheck(
+          a.id,
+          done.map((x) => ({ task_id: x.taskId, path: x.path!, file_name: x.name.slice(0, 200), extracted_text: x.text ?? null, unreadable: x.unreadable })),
+          answerList(),
+        ),
+      );
+    } catch (e) {
+      const m = submitErrorMessage(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? ''));
+      setErrors(m.field ? { [m.field]: m.text } : { form: m.text });
+    } finally {
+      setBusy(false);
     }
-    setConfirmBlank(0);
+  }
 
+  async function submit() {
+    const done = readyFiles();
     setBusy(true);
     const { data, error } = await supabase!.rpc('submit_assignment', {
       p_assignment: a.id,
-      p_files: done.map((x) => ({ task_id: x.taskId, path: x.path, file_name: x.name.slice(0, 200), sha256: x.sha, extracted_text: x.text ?? null })),
-      p_answers: a.understanding_questions.map((q) => {
-        const qid = q.id;
-        return { question_id: qid, answer: (answers[qid] ?? '').trim() };
-      }),
+      p_files: done.map((x) => ({
+        task_id: x.taskId, path: x.path, file_name: x.name.slice(0, 200), sha256: x.sha, extracted_text: x.text ?? null, unreadable: x.unreadable ?? null,
+      })),
+      p_answers: answerList(),
+      p_confirmed: confirmed,
     });
     setBusy(false);
+    setReport(null);
     if (error) {
       const m = submitErrorMessage(error.message);
       setErrors(m.field ? { [m.field]: m.text } : { form: m.text });
@@ -220,6 +229,7 @@ function Workspace({
     }
     const version = (data as { version: number }).version;
     setJustSubmitted(version);
+    setConfirmed([]);
     setComposing(false);
     uploads.reset();
     toast({ title: `تم التسليم — النسخة ${version}` });
@@ -377,27 +387,14 @@ function Workspace({
 
       {older.length > 0 && <PreviousVersions versions={older} showSubmitter={isGroup} />}
 
-      <AlertDialog open={confirmBlank > 0} onOpenChange={(o) => !o && setConfirmBlank(0)}>
-        <AlertDialogContent dir="rtl">
-          <AlertDialogHeader className="text-start sm:text-start">
-            <AlertDialogTitle>
-              {confirmBlank === 1 ? 'سؤال فهم بدون جواب' : `${confirmBlank} أسئلة فهم بدون جواب`}
-            </AlertDialogTitle>
-            <AlertDialogDescription>أستاذك سيرى أنك لم تُجب. تقدر ترجع وتجاوب، أو تسلّم هكذا.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="gap-2 sm:flex-row-reverse sm:justify-start">
-            <AlertDialogAction data-testid="button-submit-anyway" onClick={() => void submit(true)}>
-              سلّم هكذا
-            </AlertDialogAction>
-            <AlertDialogCancel
-              data-testid="button-back-to-answers"
-              onClick={() => window.setTimeout(() => document.querySelector('[data-testid="section-questions"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150)}
-            >
-              ارجع وأجب
-            </AlertDialogCancel>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <PrecheckDialog
+        report={report}
+        confirmed={confirmed}
+        onToggle={(p) => setConfirmed((c) => (c.includes(p) ? c.filter((x) => x !== p) : [...c, p]))}
+        onBack={() => setReport(null)}
+        onSubmit={() => void submit()}
+        busy={busy}
+      />
 
       {composing && canSubmit && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/90 backdrop-blur">
@@ -421,7 +418,7 @@ function Workspace({
               )}
               <button
                 type="button"
-                onClick={() => void submit(false)}
+                onClick={() => void check()}
                 disabled={busy}
                 data-testid="button-submit"
                 className="inline-flex h-14 flex-1 items-center justify-center gap-2 rounded-xl bg-primary text-lg font-bold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"

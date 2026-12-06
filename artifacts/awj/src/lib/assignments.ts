@@ -54,11 +54,11 @@ export interface AssignmentRow {
 export interface AssignmentFull extends AssignmentRow {
   tasks: TaskRow[];
   understanding_questions: { id: string; position: number; question: string }[];
-  checklist_items: { position: number; text: string }[];
+  checklist_items: { position: number; text: string; kind: import('@/lib/precheck').CheckKind; value: string | null }[];
 }
 
 export const ASSIGNMENT_FULL_SELECT =
-  '*, tasks(id,letter,title,criteria(id,position,level,code,description,verb)), understanding_questions(id,position,question), checklist_items(position,text)';
+  '*, tasks(id,letter,title,criteria(id,position,level,code,description,verb)), understanding_questions(id,position,question), checklist_items(position,text,kind,value)';
 
 /** Sort nested rows (PostgREST does not order embedded resources by default). */
 export function sortAssignment(a: AssignmentFull): AssignmentFull {
