@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/auth';
 import { supabase } from '@/lib/supabase';
 import { homePathFor, isActive } from '@/lib/auth';
 import { qrLink } from '@/lib/qr';
+import { LOGO_URL } from '@/lib/brand';
 import { cn } from '@/lib/utils';
 import { btn } from '@/components/shared/kit';
 
@@ -131,7 +132,10 @@ function SheetView({ sheet, title, className }: { sheet: Sheet; title: string; c
       {src ? <img src={src} alt="رمز QR للتسليم" className="aspect-square w-[78%]" /> : <div className="aspect-square w-[78%] bg-neutral-100" />}
       <div>
         <div className="font-display text-xl font-bold print:text-3xl">امسح بكاميرا جوالك وسلّم</div>
-        <div className="mt-1 text-xs text-neutral-500">أوج AWJ</div>
+        <div className="mt-2 flex items-center justify-center gap-2 text-xs text-neutral-500 print:text-sm">
+          <img src={LOGO_URL} alt="" aria-hidden className="h-7 w-7 rounded-lg print:h-9 print:w-9" />
+          أوج AWJ
+        </div>
       </div>
     </section>
   );
