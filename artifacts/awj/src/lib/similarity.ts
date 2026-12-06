@@ -87,7 +87,7 @@ export interface SimPair {
   resolved_by_name: string | null;
   a: SimSide;
   b: SimSide;
-  matches: { kind: SimilarityKind; score: number; file_a: SimFile; file_b: SimFile }[];
+  matches: { kind: SimilarityKind; score: number; file_identical?: boolean; file_a: SimFile; file_b: SimFile }[];
 }
 
 export interface SimList {

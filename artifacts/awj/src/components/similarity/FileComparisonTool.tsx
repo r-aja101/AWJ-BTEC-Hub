@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ArrowLeftRight, FileSearch, Search, Upload } from 'lucide-react';
 import { Panel, Tag, btn } from '@/components/shared/kit';
-import { classify, fileProblem, formatSize, KIND_LABELS, MAX_OTHER_BYTES, readText, sha256Hex, signedUrls, type FileKind } from '@/lib/submissions';
-import { dhashOf, textShingleHashes } from '@/lib/similarity';
+import { classify, fileProblem, formatSize, KIND_LABELS, readText, sha256Hex, signedUrls, type FileKind } from '@/lib/submissions';
 import { supabase } from '@/lib/supabase';
 
 type ComparisonSource = {
@@ -28,9 +27,7 @@ type LocalFingerprint = {
   kind: 'image' | 'pdf' | 'word';
   size_bytes: number;
   sha256: string;
-  dhash: string | null;
-  shingles: number[];
-  unreadable: boolean;
+  extracted_text: string | null;
 };
 
 type FileChoice =
@@ -41,7 +38,8 @@ type SourcePage = { items: ComparisonSource[]; has_more: boolean };
 type ComparisonResult = {
   checked: boolean;
   score: number;
-  kind: 'identical' | 'text' | 'image' | null;
+  kind: 'text' | null;
+  file_identical?: boolean;
   reason?: string;
   error?: string;
 };
@@ -65,16 +63,7 @@ async function fingerprintLocalFile(file: File): Promise<LocalFingerprint> {
   if (sizeMessage) throw new Error(sizeMessage);
 
   const sha256 = await sha256Hex(file);
-  let dhash: string | null = null;
-  let shingles: number[] = [];
-  let unreadable = false;
-  if (detected.kind === 'image') {
-    dhash = await dhashOf(file);
-  } else {
-    const extracted = await readText(file, detected.kind, file.name);
-    unreadable = extracted.unreadable;
-    shingles = textShingleHashes(extracted.text?.slice(0, 20_000));
-  }
+  const extracted = await readText(file, detected.kind, file.name);
 
   return {
     file_name: file.name,
@@ -82,9 +71,7 @@ async function fingerprintLocalFile(file: File): Promise<LocalFingerprint> {
     kind: detected.kind,
     size_bytes: file.size,
     sha256,
-    dhash,
-    shingles,
-    unreadable,
+    extracted_text: extracted.text?.slice(0, 20_000) ?? null,
   };
 }
 
@@ -213,12 +200,13 @@ export function FileComparisonTool() {
           {result.score > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               <Tag tone={result.score === 100 ? 'red' : 'yellow'}>{result.score}% تشابه</Tag>
-              <span className="text-sm font-medium">
-                {result.kind === 'identical' ? 'ملف مطابق' : result.kind === 'text' ? 'تشابه نصي' : 'تشابه صورة'}
-              </span>
+              <span className="text-sm font-medium">تشابه نصي</span>
+              {result.file_identical && <Tag tone="red">ملف مطابق</Tag>}
             </div>
           ) : (
-            <p className="text-sm font-medium">لا يوجد تشابه بعد فحص الملفين.</p>
+            <p className="text-sm font-medium">
+              {result.file_identical ? 'الملف مطابق، لكن نسبة تشابه النص أقل من 20%.' : 'لا يوجد تشابه نصي بعد الفحص.'}
+            </p>
           )}
           {previews.isError && (
             <p className="text-sm text-destructive">تعذّر فتح أحد الملفين: {failureMessage(previews.error)}</p>

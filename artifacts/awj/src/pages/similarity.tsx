@@ -175,6 +175,7 @@ function PairView({ pair }: { pair: SimPair }) {
             <div key={i} data-testid={`match-${i}`}>
               <p className="mb-2 text-sm font-medium">
                 المهمة {m.file_a.task}{m.file_b.task !== m.file_a.task ? ` ↔ ${m.file_b.task}` : ''} · {KIND_LABEL[m.kind]} {m.score}%
+                {m.file_identical && <span className="ms-2 text-status-red">ملف مطابق</span>}
               </p>
               {m.kind === 'text' && t?.text_a && t.text_b ? (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
