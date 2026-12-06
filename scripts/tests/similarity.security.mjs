@@ -237,8 +237,8 @@ try {
   ok((await rpc('save_activity', { p_id: act, p_class: k1.id, p_title: 'نشاط', p_description: null, p_due: inHours(6) }, t.token)).status === 200, 'setup: class activity');
   const tAct = (await rest(`tasks?select=id&assignment_id=eq.${act}`, t.token)).json[0].id;
   const actBytes = `act ${randomUUID()}`;
-  await submit(s1, act, [await file(s1, act, tAct, 'image', { body: actBytes, dhash: H })]);
-  await submit(s2, act, [await file(s2, act, tAct, 'image', { body: actBytes, dhash: H })]);
+  await submitRaw(s1, act, [await file(s1, act, tAct, 'image', { body: actBytes, dhash: H })]);
+  await submitRaw(s2, act, [await file(s2, act, tAct, 'image', { body: actBytes, dhash: H })]);
   ok((await pairsOf(act)).length === 0, 'class activities: no similarity pairs');
   ok(failed(await rpc('similarity_list', { p_assignment: act }, t.token)), 'similarity_list refuses a class activity');
 } catch (e) {
