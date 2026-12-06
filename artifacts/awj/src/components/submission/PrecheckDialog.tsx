@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
  */
 export function PrecheckDialog({
   report,
+  unavailable = false,
   confirmed,
   onToggle,
   onBack,
@@ -25,6 +26,7 @@ export function PrecheckDialog({
   busy,
 }: {
   report: PrecheckResult | null;
+  unavailable?: boolean;
   confirmed: number[];
   onToggle: (position: number) => void;
   onBack: () => void;
@@ -35,19 +37,28 @@ export function PrecheckDialog({
     () => (report ? checkLines(report.items, report.due_at).map((l) => (l.confirm ? { ...l, ok: confirmed.includes(l.confirm) } : l)) : []),
     [report, confirmed],
   );
-  const allOk = lines.every((l) => l.ok);
+  const allOk = unavailable || lines.every((l) => l.ok);
   const warnings = lines.filter((l) => !l.ok).length;
 
   return (
-    <AlertDialog open={!!report} onOpenChange={(o) => !o && !busy && onBack()}>
+    <AlertDialog open={!!report || unavailable} onOpenChange={(o) => !o && !busy && onBack()}>
       <AlertDialogContent dir="rtl" data-testid="dialog-precheck">
         <AlertDialogHeader className="text-start sm:text-start">
           <AlertDialogTitle>فحص قبل التسليم</AlertDialogTitle>
           <AlertDialogDescription>
-            {allOk ? 'كل شيء جاهز.' : `${warnings === 1 ? 'بند واحد يحتاج' : `${warnings} بنود تحتاج`} انتباهك. أستاذك سيرى هذه الملاحظات إذا سلّمت هكذا.`}
+            {unavailable
+              ? 'تعذّر الفحص التلقائي، يمكنك التسليم.'
+              : allOk
+                ? 'كل شيء جاهز.'
+                : `${warnings === 1 ? 'بند واحد يحتاج' : `${warnings} بنود تحتاج`} انتباهك. أستاذك سيرى هذه الملاحظات إذا سلّمت هكذا.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
 
+        {unavailable ? (
+          <p role="status" className="rounded-xl border border-status-yellow-border bg-status-yellow-soft px-3 py-3 text-sm">
+            تعذّر الفحص التلقائي، يمكنك التسليم
+          </p>
+        ) : (
         <ul className="flex max-h-[55vh] flex-col gap-1.5 overflow-y-auto" data-testid="list-precheck">
           {lines.map((l) =>
             l.confirm ? (
@@ -71,6 +82,7 @@ export function PrecheckDialog({
             ),
           )}
         </ul>
+        )}
 
         <AlertDialogFooter className="gap-2 sm:flex-row-reverse sm:justify-start">
           <button
@@ -86,13 +98,13 @@ export function PrecheckDialog({
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {allOk ? 'سلّم' : 'سلّم هكذا'}
           </button>
-          {!allOk && (
+          {(!allOk || unavailable) && (
             <AlertDialogCancel
               data-testid="button-precheck-back"
               disabled={busy}
               className="h-11 rounded-xl border-0 bg-primary px-5 font-semibold text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground"
             >
-              ارجع وكمّل
+              {unavailable ? 'عودة' : 'ارجع وكمّل'}
             </AlertDialogCancel>
           )}
         </AlertDialogFooter>

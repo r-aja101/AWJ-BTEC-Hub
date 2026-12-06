@@ -6,6 +6,7 @@ import { SubmittedFiles } from '@/components/submission/SubmittedFiles';
 import { UploadZone } from '@/components/submission/UploadZone';
 import { useUploads } from '@/components/submission/useUploads';
 import { formatDue, timeLeft } from '@/lib/assignments';
+import { precheck } from '@/lib/precheck';
 import { supabase } from '@/lib/supabase';
 import { formatShort, submitErrorMessage, type Submission } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
@@ -27,6 +28,7 @@ export function StudentActivity({
   const uploads = useUploads(userId, a.id);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [checkWarning, setCheckWarning] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -43,8 +45,30 @@ export function StudentActivity({
     if (!taskId || ready.length === 0 || saving) return;
     setSaving(true);
     setError(null);
+    setCheckWarning(null);
     setSent(false);
     try {
+      const files = ready.map((x) => ({
+        task_id: taskId,
+        path: x.path!,
+        file_name: x.name.slice(0, 200),
+        extracted_text: x.text ?? null,
+        unreadable: x.unreadable ?? false,
+      }));
+      try {
+        await precheck(a.id, files, []);
+      } catch (cause) {
+        const failure = cause as { code?: string; details?: string; hint?: string; status?: number; message?: string };
+        console.error('[AWJ] activity pre-submit check failed', {
+          assignmentId: a.id,
+          code: failure.code,
+          status: failure.status,
+          message: failure.message ?? String(cause),
+          details: failure.details,
+          hint: failure.hint,
+        });
+        setCheckWarning('تعذّر الفحص التلقائي، يمكنك التسليم');
+      }
       const { data, error: rpcError } = await supabase!.rpc('submit_assignment', {
         p_assignment: a.id,
         p_files: ready.map((x) => ({
@@ -112,6 +136,7 @@ export function StudentActivity({
           <p className="mt-1 text-xs text-muted-foreground">PDF، Word، PowerPoint، صورة أو فيديو · 10MB (الفيديو 50MB)</p>
           <UploadZone taskLetter="A" items={uploads.items} onAdd={(files) => uploads.add(taskId, files)} onRemove={uploads.remove} />
           {error && <p role="alert" className="mt-3 rounded-xl border border-status-red-border bg-status-red-soft px-3 py-2 text-sm text-status-red">{error}</p>}
+          {checkWarning && <p role="status" className="mt-3 rounded-xl border border-status-yellow-border bg-status-yellow-soft px-3 py-2 text-sm">{checkWarning}</p>}
           {sent && <p role="status" className="mt-3 text-sm font-semibold text-status-green">✓ وصل الملف للأستاذ</p>}
           <button
             type="button"

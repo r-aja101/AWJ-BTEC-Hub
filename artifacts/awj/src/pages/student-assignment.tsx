@@ -169,6 +169,7 @@ function Workspace({
   const [busy, setBusy] = useState(false);
   const [justSubmitted, setJustSubmitted] = useState<number | null>(null);
   const [report, setReport] = useState<PrecheckResult | null>(null);
+  const [precheckUnavailable, setPrecheckUnavailable] = useState(false);
   const [confirmed, setConfirmed] = useState<number[]>([]);
   const [declared, setDeclared] = useState(false);
 
@@ -207,6 +208,8 @@ function Workspace({
       return;
     }
     setBusy(true);
+    setReport(null);
+    setPrecheckUnavailable(false);
     try {
       setReport(
         await precheck(
@@ -216,12 +219,17 @@ function Workspace({
         ),
       );
     } catch (e) {
+      const failure = e as { code?: string; details?: string; hint?: string; status?: number; message?: string };
       console.error('[AWJ] pre-submit check failed', {
         assignmentId: a.id,
-        message: e instanceof Error ? e.message : String(e),
+        code: failure.code,
+        status: failure.status,
+        message: failure.message ?? String(e),
+        details: failure.details,
+        hint: failure.hint,
       });
-      const m = submitErrorMessage(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? ''));
-      setErrors(m.field ? { [m.field]: m.text } : { form: m.text });
+      setErrors({});
+      setPrecheckUnavailable(true);
     } finally {
       setBusy(false);
     }
@@ -241,6 +249,7 @@ function Workspace({
         p_declared: declared,
       });
       setReport(null);
+      setPrecheckUnavailable(false);
       if (error) {
         console.error('[AWJ] submit_assignment failed', {
           assignmentId: a.id,
@@ -267,6 +276,8 @@ function Workspace({
         assignmentId: a.id,
         message: cause instanceof Error ? cause.message : String(cause),
       });
+      setReport(null);
+      setPrecheckUnavailable(false);
       const m = submitErrorMessage(cause instanceof Error ? cause.message : String(cause));
       setErrors(m.field ? { [m.field]: m.text } : { form: m.text });
     } finally {
@@ -432,9 +443,10 @@ function Workspace({
 
       <PrecheckDialog
         report={report}
+        unavailable={precheckUnavailable}
         confirmed={confirmed}
         onToggle={(p) => setConfirmed((c) => (c.includes(p) ? c.filter((x) => x !== p) : [...c, p]))}
-        onBack={() => setReport(null)}
+        onBack={() => { setReport(null); setPrecheckUnavailable(false); setConfirmed([]); }}
         onSubmit={() => void submit()}
         busy={busy}
       />
