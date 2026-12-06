@@ -32,7 +32,7 @@ async function photo(student, assignment, ext = 'png', type = PNG) {
 }
 const tokens = async (id, token) => (await rest(`assignments?select=qr_token,tasks(id,letter,qr_token)&id=eq.${id}`, token)).json[0];
 const open = (tk, token) => rpc('qr_open', { p_token: tk }, token);
-const qsubmit = (tk, task, files, token) => rpc('submit_by_qr', { p_token: tk, p_task: task, p_files: files }, token);
+const qsubmit = (tk, task, files, token) => rpc('submit_by_qr', { p_declared: true, p_token: tk, p_task: task, p_files: files }, token);
 
 const db = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } });
 
@@ -127,7 +127,7 @@ try {
   const pdfPath = `${s1.id}/${a1}/${randomUUID()}.pdf`;
   await storageUpload('submission-files', pdfPath, s1.token, body, PDF);
   const qid = (await rest(`understanding_questions?select=id&assignment_id=eq.${a1}`, s1.token)).json[0].id;
-  r = await rpc('submit_assignment', {
+  r = await rpc('submit_assignment', { p_declared: true,
     p_assignment: a1,
     p_files: [...v1.files.map((f) => ({ task_id: f.task_id, path: f.path, file_name: f.file_name, sha256: f.sha256 })),
               { task_id: tB.id, path: pdfPath, file_name: 'menu.pdf', sha256: sha(body) }],

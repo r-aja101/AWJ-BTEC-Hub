@@ -15,7 +15,7 @@ async function photo(student, assignment) {
   await storageUpload('submission-files', path, student.token, body, 'image/png');
   return { path, sha256: sha(body) };
 }
-const qsubmit = (tk, task, files, token, note) => rpc('submit_by_qr', { p_token: tk, p_task: task, p_files: files, p_note: note ?? null }, token);
+const qsubmit = (tk, task, files, token, note) => rpc('submit_by_qr', { p_declared: true, p_token: tk, p_task: task, p_files: files, p_note: note ?? null }, token);
 
 try {
   // ------------------------------------------------ setup
@@ -98,7 +98,7 @@ try {
   ok((await rest(`notifications?select=id&assignment_id=eq.${a}`, s2.token)).json.length === 0, 'other student gets no notification');
   const rv = (await rpc('assignment_submissions', { p_assignment: a }, s1.token)).json.find((x) => x.version === 2)?.review;
   ok(rv?.ok === true && rv.comment === 'صوّر من فوق', 'student sees ✅ and the comment on their latest version');
-  const offRes = await rpc('submit_assignment', { p_assignment: off, p_files: [{ ...(await photo(s1, off)), file_name: 'plate.png', task_id: (await rest(`tasks?select=id&assignment_id=eq.${off}`, s1.token)).json[0].id }], p_answers: [] }, s1.token);
+  const offRes = await rpc('submit_assignment', { p_declared: true, p_assignment: off, p_files: [{ ...(await photo(s1, off)), file_name: 'plate.png', task_id: (await rest(`tasks?select=id&assignment_id=eq.${off}`, s1.token)).json[0].id }], p_answers: [] }, s1.token);
   const offSub = offRes.json;
   ok(offRes.status === 200 && offSub?.id, `setup: official submission (${err(offRes)})`);
   ok(failed(await rpc('activity_set_ok', { p_submission: offSub.id, p_ok: true }, t.token)) && failed(await rpc('activity_comment', { p_submission: offSub.id, p_comment: 'x' }, t.token)),
@@ -122,7 +122,7 @@ try {
   ok(radar.assignments.some((x) => x.id === off), 'radar: official assignment still listed');
   const recent = (await rpc('class_recent_submissions', { p_class: k1.id, p_limit: 20 }, t.token)).json;
   ok(!recent.some((x) => x.assignment_id === a) && recent.some((x) => x.assignment_id === off), 'recent list: activities excluded, official kept');
-  ok(failed(await rpc('send_feedback', { p_submission: sub, p_text: 'x', p_marks: {} }, t.token)) ||
+  ok(failed(await rpc('send_feedback', { p_declared: true, p_submission: sub, p_text: 'x', p_marks: {} }, t.token)) ||
      (await rest(`notifications?select=id&kind=eq.feedback&assignment_id=eq.${a}`, s1.token)).json.length === 0, 'grading: no feedback can be sent for an activity');
 
   // ------------------------------------------------ demo seed

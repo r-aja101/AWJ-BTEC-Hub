@@ -37,10 +37,10 @@ async function send(student, assignment, tasks) {
     await storageUpload('submission-files', path, student.token, body, PDF);
     files.push({ task_id: task, path, file_name: 'x.pdf', sha256: sha(body) });
   }
-  return rpc('submit_assignment', { p_assignment: assignment, p_files: files, p_answers: [] }, student.token);
+  return rpc('submit_assignment', { p_declared: true, p_assignment: assignment, p_files: files, p_answers: [] }, student.token);
 }
 const mark = (sub, c, v, token, student = null, note = null) => rpc('set_mark', { p_submission: sub, p_criterion: c, p_verdict: v, p_note: note, p_student: student }, token);
-const feedback = (sub, body, token, extra = {}) => rpc('send_feedback', { p_submission: sub, p_body: body, p_extra: extra }, token);
+const feedback = (sub, body, token, extra = {}) => rpc('send_feedback', { p_declared: true, p_submission: sub, p_body: body, p_extra: extra }, token);
 
 try {
   const A = await newSchool('gA');
@@ -112,7 +112,8 @@ try {
 
   // --- comment bank
   const bank = (await rpc('my_comment_bank', {}, t.token)).json;
-  ok(bank.length === 8, 'bank: 8 default comments on first use');
+  ok(bank.length === 8 && bank.some((b) => b.text === 'الجواب غير مرتبط بالمعيار') && !bank.some((b) => b.text === 'اربط جوابك بالمعيار'),
+     'bank: 8 descriptive default comments on first use');
   ok(failed(await rpc('my_comment_bank', {}, s1.token)) && failed(await rpc('my_comment_bank', {})), 'bank: students and anon blocked');
   ok((await rpc('set_review_comments', { p_submission: sub, p_comments: [bank[0].text, 'تعليق جديد خاص'] }, t.token)).status < 300, 'teacher picks a bank comment and types a new one');
   const bank2 = (await rpc('my_comment_bank', {}, t.token)).json;
@@ -133,6 +134,10 @@ try {
   // --- new version: grading moves to it, old result stays visible as not latest
   let radar = (await rpc('class_radar', { p_class: k1.id }, t.token)).json;
   ok(radar.assignments.find((y) => y.id === a1)?.waiting_grade === 0, 'radar: graded submission no longer waiting');
+  // Pearson: a new version after the result needs an approved resubmission (see pearson.security.mjs)
+  ok(err(await send(s1, a1, x.tasks)).includes('AWJ_RESUBMIT_NOT_ALLOWED'), 'no new version after the result without an approved resubmission');
+  const rq = (await rpc('request_resubmission', { p_submission: sub }, t.token)).json;
+  ok((await rpc('decide_resubmission', { p_id: rq?.id, p_approve: true }, A.token)).status === 200, 'setup: resubmission requested and approved');
   const v2 = (await send(s1, a1, x.tasks)).json;
   ok(err(await mark(sub, x.c['A.P1'], 'met', t.token)).includes('AWJ_NOT_LATEST'), 'older versions cannot be graded');
   radar = (await rpc('class_radar', { p_class: k1.id }, t.token)).json;

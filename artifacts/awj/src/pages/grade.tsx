@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, Redirect, useLocation, useParams, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, CheckCircle2, PenLine, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, PenLine, RotateCcw, Users } from 'lucide-react';
 import { AppHeader, PageShell } from '@/components/shared';
 import { WorkPanel } from '@/components/grading/WorkPanel';
 import { CriteriaPanel, markKey, type MarkMap } from '@/components/grading/CriteriaPanel';
@@ -13,7 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
 import { homePathFor, isActive } from '@/lib/auth';
 import { ASSIGNMENT_FULL_SELECT, sortAssignment, type AssignmentFull } from '@/lib/assignments';
-import { fetchSubmissions, type Submission } from '@/lib/submissions';
+import { fetchSubmissions, formatShort, type Submission } from '@/lib/submissions';
 import {
   RESULT_LABEL,
   btecGrade,
@@ -24,6 +24,7 @@ import {
   fetchSubmissionGrading,
   flattenCriteria,
   gradingErrorMessage,
+  requestResubmission,
   resultOf,
   sendFeedback,
   setMark,
@@ -35,7 +36,7 @@ import {
   type Verdict,
 } from '@/lib/grading';
 import { cn } from '@/lib/utils';
-import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
+import { EmptyState, ErrorState, LoadingBlock, Tag, btn } from '@/components/shared/kit';
 
 /** First unsent submission after the current one (wrapping), never the current one. */
 function nextUnsent(items: OverviewItem[], current: string | undefined) {
@@ -144,6 +145,12 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
   const sub = item.submission_id;
   const isGroup = !!item.owner_group;
   const criteria = useMemo(() => flattenCriteria(a.tasks), [a.tasks]);
+  // resubmission: criteria not achieved last time go on top ("راجع هذه")
+  const review = useMemo(() => {
+    if (!data.is_resubmission) return null;
+    const met = new Set((data.previous ?? []).filter((m) => m.verdict === 'met').map((m) => m.criterion_id));
+    return new Set(criteria.filter((c) => !met.has(c.id)).map((c) => c.id));
+  }, [data.is_resubmission, data.previous, criteria]);
 
   const [marks, setMarks] = useState<MarkMap>(() =>
     Object.fromEntries(data.marks.map((m) => [markKey(m.criterion_id, m.student_id), { verdict: m.verdict, note: m.note }])),
@@ -246,7 +253,10 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
       <div className="mt-6 flex flex-wrap items-center gap-4 rounded-2xl border border-card-border bg-card p-4 animate-rise">
         <GradeLetter grade={grade} />
         <div className="min-w-0 flex-1">
-          <div data-testid="text-owner-name" dir="auto" className="truncate font-display text-xl font-bold">{item.name}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div data-testid="text-owner-name" dir="auto" className="truncate font-display text-xl font-bold">{item.name}</div>
+            {data.is_resubmission && <Tag tone="primary" data-testid="badge-resubmission">إعادة تسليم</Tag>}
+          </div>
           {isGroup && (
             <div className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
               <Users className="h-3.5 w-3.5 shrink-0" />
@@ -271,8 +281,9 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
           <WorkPanel a={a} s={submission} isGroup={isGroup} />
         </section>
         <section aria-label="المعايير" className="flex flex-col gap-6 rounded-2xl border border-card-border bg-card p-4 sm:p-5">
-          <CriteriaPanel tasks={a.tasks} marks={marks} recipients={data.recipients} isGroup={isGroup} onMark={onMark} onNote={onNote} />
+          <CriteriaPanel tasks={a.tasks} marks={marks} recipients={data.recipients} isGroup={isGroup} onMark={onMark} onNote={onNote} review={review} />
           <CommentBank bank={bank} selected={comments} onChange={(n) => void onComments(n)} />
+          {sent && <ResubmitBox data={data} onRequest={() => requestResubmission(sub)} onDone={() => void queryClient.invalidateQueries({ queryKey: ['grading', sub] })} onError={fail} />}
           {data.notes.length > 0 && (
             <div className="text-xs text-muted-foreground">
               ملاحظات مشتركة: <span dir="auto" className="text-foreground">{data.notes.join(' · ')}</span>
@@ -321,5 +332,60 @@ function Grader({ a, item, submission, bank, nextId, onNext, data }: { a: Assign
         onSend={send}
       />
     </>
+  );
+}
+
+/**
+ * Pearson resubmission, after the result was sent: the teacher asks, the coordinator (later: lead
+ * internal verifier) approves. Once per student per assignment, within 15 working days.
+ */
+function ResubmitBox({ data, onRequest, onDone, onError }: { data: SubmissionGrading; onRequest: () => Promise<unknown>; onDone: () => void; onError: (e: unknown) => void }) {
+  const [busy, setBusy] = useState(false);
+  const r = data.resubmission;
+  const open = !data.is_resubmission && !r && !!data.resubmit_deadline && new Date(data.resubmit_deadline).getTime() > Date.now();
+  if (data.is_resubmission && !r) return null;
+  return (
+    <section data-testid="section-resubmission" className="rounded-xl border border-border bg-background p-3 text-sm">
+      <div className="flex items-center gap-2 font-display font-semibold">
+        <RotateCcw className="h-4 w-4 text-primary" />
+        إعادة التسليم
+      </div>
+      {data.is_resubmission ? (
+        <p className="mt-1 text-muted-foreground">هذا التسليم هو إعادة التسليم الوحيدة المسموحة.</p>
+      ) : r?.status === 'pending' ? (
+        <p className="mt-1 text-status-yellow" data-testid="text-resubmit-status">بانتظار موافقة المنسّق · طُلبت {formatShort(r.requested_at)}</p>
+      ) : r?.status === 'approved' ? (
+        <p className="mt-1 text-status-green" data-testid="text-resubmit-status">
+          مسموح حتى {formatShort(r.due_at)} · وافق {r.decided_by_name ?? '—'} {r.decided_at && formatShort(r.decided_at)}
+        </p>
+      ) : r?.status === 'rejected' ? (
+        <p className="mt-1 text-status-red" data-testid="text-resubmit-status">رُفض الطلب · {r.decided_by_name ?? '—'} {r.decided_at && formatShort(r.decided_at)}</p>
+      ) : open ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await onRequest();
+                onDone();
+              } catch (e) {
+                onError(e);
+              } finally {
+                setBusy(false);
+              }
+            }}
+            data-testid="button-request-resubmission"
+            className={btn({ variant: 'outline', size: 'sm' })}
+          >
+            السماح بإعادة التسليم
+          </button>
+          <span className="text-xs text-muted-foreground">مرة واحدة، يوافق عليها المنسّق. آخر موعد للطلب {formatShort(data.resubmit_deadline!)}</span>
+        </div>
+      ) : (
+        <p className="mt-1 text-muted-foreground">انتهت مدة طلب إعادة التسليم (15 يوم عمل).</p>
+      )}
+    </section>
   );
 }

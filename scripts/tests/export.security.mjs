@@ -36,11 +36,11 @@ try {
     const path = `${s.id}/${a1}/${randomUUID()}.pdf`;
     await storageUpload('submission-files', path, s.token, body, 'application/pdf');
     paths[s.id] = path;
-    subOf[s.id] = (await rpc('submit_assignment', { p_assignment: a1, p_files: [{ task_id: task, path, file_name: 'report.pdf', sha256: sha(body) }], p_answers: [] }, s.token)).json.id;
+    subOf[s.id] = (await rpc('submit_assignment', { p_declared: true, p_assignment: a1, p_files: [{ task_id: task, path, file_name: 'report.pdf', sha256: sha(body) }], p_answers: [] }, s.token)).json.id;
   }
   // s1: P met + M met → M, feedback sent · s2: P partial (marked, not sent)
   for (const c of crit) await rpc('set_mark', { p_submission: subOf[s1.id], p_criterion: c.id, p_verdict: 'met' }, t.token);
-  ok((await rpc('send_feedback', { p_submission: subOf[s1.id], p_body: 'أحسنت في A.P1 وA.M1.' }, t.token)).status === 200, 'setup: s1 graded and feedback sent');
+  ok((await rpc('send_feedback', { p_declared: true, p_submission: subOf[s1.id], p_body: 'أحسنت في A.P1 وA.M1.' }, t.token)).status === 200, 'setup: s1 graded and feedback sent');
   await rpc('set_mark', { p_submission: subOf[s2.id], p_criterion: crit.find((c) => c.code === 'A.P1').id, p_verdict: 'partial', p_note: 'ناقص مثال' }, t.token);
 
   // ------------------------------------------------ access

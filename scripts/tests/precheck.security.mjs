@@ -114,14 +114,14 @@ try {
   ok(item(r.json, 'rule', { position: 5 }).actual === 11, 'precheck: min_words counts the PDF text (11 words)');
 
   // ------------------------------------------------ submit_assignment saves the report
-  r = await rpc('submit_assignment', { p_assignment: a1, p_files: files, p_answers: goodAnswer, p_confirmed: [1, 2] }, s1.token);
+  r = await rpc('submit_assignment', { p_declared: true, p_assignment: a1, p_files: files, p_answers: goodAnswer, p_confirmed: [1, 2] }, s1.token);
   ok(r.json?.version === 1, 'submit: v1 with p_confirmed');
   let v = (await rpc('assignment_submissions', { p_assignment: a1 }, t.token)).json.find((x) => x.version === 1);
   ok(v.check_report?.ok === true && JSON.stringify(v.check_report.confirmed) === '[1,2]', 'v1: check_report ok, confirmations [1,2] (teacher sees it)');
 
   // v2: drop a confirmation + a broken PDF (unreadable) → ⚠️ saved
   const bad = await upload(s1, a1, 'pdf', 'application/pdf');
-  r = await rpc('submit_assignment', {
+  r = await rpc('submit_assignment', { p_declared: true,
     p_assignment: a1,
     p_files: [...files, { task_id: tB.id, path: bad.path, file_name: 'broken.pdf', sha256: bad.sha256, unreadable: true }],
     p_answers: goodAnswer, p_confirmed: [1],
@@ -132,7 +132,7 @@ try {
   ok((await service(`submission_files?select=unreadable&path=eq.${encodeURIComponent(bad.path)}`))[0]?.unreadable === true, 'v2: submission_files.unreadable stored');
 
   // v3: same files reused without flags → the unreadable flag is carried; p_confirmed omitted → v2's confirmations kept
-  r = await rpc('submit_assignment', {
+  r = await rpc('submit_assignment', { p_declared: true,
     p_assignment: a1,
     p_files: [...files.map(({ extracted_text, ...f }) => f), { task_id: tB.id, path: bad.path, file_name: 'broken.pdf', sha256: bad.sha256 }],
     p_answers: goodAnswer,
@@ -145,7 +145,7 @@ try {
   // QR (submit_by_qr → submit_assignment with 3 args) still works and keeps the confirmations
   const tok = (await rest(`tasks?select=qr_token&id=eq.${tA.id}`, s1.token)).json[0].qr_token;
   const ph = await upload(s1, a1, 'png', 'image/png');
-  r = await rpc('submit_by_qr', { p_token: tok, p_task: tA.id, p_files: [ph] }, s1.token);
+  r = await rpc('submit_by_qr', { p_declared: true, p_token: tok, p_task: tA.id, p_files: [ph] }, s1.token);
   ok(r.json?.version === 4, 'submit_by_qr: v4 still works');
   v = (await rpc('assignment_submissions', { p_assignment: a1 }, s1.token)).json.find((x) => x.version === 4);
   ok(v.check_report && JSON.stringify(v.check_report.confirmed) === '[1]', 'v4 (QR): report saved, confirmations kept');
@@ -157,7 +157,7 @@ try {
   const aph = await upload(s1, act, 'png', 'image/png');
   ok(err(await rpc('precheck_submission', { p_assignment: act, p_files: [{ task_id: actTask, path: aph.path, file_name: 'x.png' }] }, s1.token)).includes('AWJ_FORBIDDEN'),
      'precheck: activities refused');
-  r = await rpc('submit_assignment', { p_assignment: act, p_files: [{ task_id: actTask, path: aph.path, file_name: 'x.png', sha256: aph.sha256 }] }, s1.token);
+  r = await rpc('submit_assignment', { p_declared: true, p_assignment: act, p_files: [{ task_id: actTask, path: aph.path, file_name: 'x.png', sha256: aph.sha256 }] }, s1.token);
   v = (await rpc('assignment_submissions', { p_assignment: act }, s1.token)).json[0];
   ok(r.status === 200 && v.check_report === null, 'activity submission: no check_report');
   ok(err(await save(act, k1.id, data({ checklist: [{ kind: 'file_type', value: 'pdf' }] }), t.token)).length > 0, 'activity: conditions cannot be added through save_assignment');

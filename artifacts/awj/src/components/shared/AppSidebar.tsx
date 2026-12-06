@@ -16,6 +16,7 @@ import {
   Package,
   Plus,
   QrCode,
+  RotateCcw,
   ScanLine,
   School,
   UserCheck,
@@ -40,6 +41,7 @@ import {
   teacherWorkKey,
   useWorkCounts,
 } from '@/lib/nav-data';
+import { fetchResubmissionRequests, resubmissionsKey } from '@/lib/resubmissions';
 import { cn } from '@/lib/utils';
 import { NewWorkButton } from '@/components/activity/NewWorkDialog';
 import { AppLogo } from './AppLogo';
@@ -55,7 +57,7 @@ import { NavCount, navItemClass } from './kit';
 const PANEL_LABEL: Record<UserRole, string> = { teacher: 'لوحة الأستاذ', student: 'لوحة الطالب', coordinator: 'لوحة المدير' };
 
 function hasSidebar(path: string) {
-  return path === '/t' || path.startsWith('/t/') || path.startsWith('/s/') || path === '/coordinator' || path === '/profile';
+  return path === '/t' || path.startsWith('/t/') || path.startsWith('/s/') || path === '/coordinator' || path.startsWith('/coordinator/') || path === '/profile';
 }
 
 const ShellContext = createContext<{ openDrawer: () => void } | null>(null);
@@ -298,7 +300,7 @@ const exact = (...paths: string[]) => (p: string) => paths.includes(p);
 
 /**
  * One place per feature. Only features that exist today are listed.
- * Add when built (parts 2–4): teacher «إعادة التسليم», «الإعلانات», «القضايا», «سجل التعديلات»;
+ * Add when built (parts 3–4): teacher «الإعلانات», «القضايا», «سجل التعديلات»;
  * student «اعتراضاتي»; coordinator «القضايا», «الاعتراضات», «سجل التعديلات», «سياسات المدرسة».
  */
 function useNavGroups(role: UserRole): NavGroup[] {
@@ -335,6 +337,14 @@ function useNavGroups(role: UserRole): NavGroup[] {
     refetchInterval: 30_000,
   });
   const pending = members.data?.filter(isPendingMember).length;
+  // Coordinator: resubmission requests waiting for a decision (same query as the page).
+  const resub = useQuery({
+    queryKey: resubmissionsKey(school?.id),
+    enabled: role === 'coordinator' && !!school?.id,
+    queryFn: fetchResubmissionRequests,
+    refetchInterval: 60_000,
+  });
+  const resubPending = resub.data?.filter((r) => r.status === 'pending').length;
 
   if (role === 'teacher') {
     return [
@@ -426,6 +436,19 @@ function useNavGroups(role: UserRole): NavGroup[] {
         { key: 'home', label: 'الرئيسية', icon: House, href: '/coordinator', active: exact('/coordinator') },
         { key: 'users', label: 'المستخدمون', icon: Users, href: '/coordinator', section: 'users' },
         { key: 'pending', label: 'بانتظار الاعتماد', icon: UserCheck, href: '/coordinator', section: 'pending', count: { value: pending, tone: 'yellow', label: 'طلب' } },
+      ],
+    },
+    {
+      title: 'الجودة',
+      items: [
+        {
+          key: 'resubmissions',
+          label: 'الموافقة على إعادة التسليم',
+          icon: RotateCcw,
+          href: '/coordinator/resubmissions',
+          active: exact('/coordinator/resubmissions'),
+          count: { value: resubPending, tone: 'yellow', label: 'طلب' },
+        },
       ],
     },
     {

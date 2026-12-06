@@ -8,6 +8,8 @@ import { supabase } from '@/lib/supabase';
 import { homePathFor } from '@/lib/auth';
 import { timeLeft } from '@/lib/assignments';
 import { qrErrorMessage, qrOpen, submitByQr, type QrInfo, type QrSubmitResult } from '@/lib/qr';
+import { DeclarationCheck } from '@/components/shared/DeclarationCheck';
+import { STUDENT_DECLARATION } from '@/lib/pearson';
 import {
   SUBMISSIONS_BUCKET,
   classify,
@@ -76,6 +78,8 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
   const [done, setDone] = useState<QrSubmitResult | null>(null);
   const [note, setNote] = useState('');
   const isActivity = info.kind === 'activity';
+  // Pearson: official work needs the authenticity declaration (activities are exempt)
+  const [declared, setDeclared] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const removed = useRef(new Set<string>());
@@ -91,7 +95,8 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
   const left = timeLeft(info.due_at, now);
   const current = info.tasks.find((t) => t.id === task);
 
-  if (info.blocked) return <Problem text={qrErrorMessage(info.blocked === 'no_group' ? 'AWJ_NO_GROUP' : 'AWJ_DEADLINE_PASSED')} />;
+  if (info.blocked)
+    return <Problem text={qrErrorMessage(info.blocked === 'no_group' ? 'AWJ_NO_GROUP' : info.blocked === 'graded' ? 'AWJ_RESUBMIT_NOT_ALLOWED' : 'AWJ_DEADLINE_PASSED')} />;
 
   const update = (key: string, patch: Partial<Photo>) => setPhotos((l) => l.map((p) => (p.key === key ? { ...p, ...patch } : p)));
 
@@ -146,7 +151,7 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
     setError(null);
     try {
       const ready = photos.filter((p) => p.status === 'done');
-      setDone(await submitByQr(token, task, ready.map((p) => ({ path: p.path!, sha256: p.sha!, dhash: p.dhash ?? null })), isActivity ? note : undefined));
+      setDone(await submitByQr(token, task, ready.map((p) => ({ path: p.path!, sha256: p.sha!, dhash: p.dhash ?? null })), isActivity ? note : undefined, !isActivity && declared));
     } catch (e) {
       setError(qrErrorMessage(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? '')));
     } finally {
@@ -282,10 +287,13 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
           )}
           {error && <p className="mt-3 rounded-xl border border-status-red-border bg-status-red-soft px-3 py-2 text-sm" data-testid="qr-submit-error">{error}</p>}
           <div className="sticky bottom-0 mt-auto bg-background pb-2 pt-4">
+            {!isActivity && (
+              <DeclarationCheck text={STUDENT_DECLARATION} checked={declared} onChange={setDeclared} className="mb-3 py-2 text-xs" testId="check-qr-declaration" />
+            )}
             <button
               type="button"
               onClick={() => void send()}
-              disabled={!task || sending || working || ready === 0}
+              disabled={!task || sending || working || ready === 0 || (!isActivity && !declared)}
               data-testid="button-qr-submit"
               className={cn(btn({ size: 'xl' }), 'w-full rounded-2xl font-display text-xl font-bold')}
             >
@@ -323,6 +331,8 @@ function AnswerNow({ assignmentId, onSaved }: { assignmentId: string; onSaved: (
       p_files: latest.files.map((f) => ({ task_id: f.task_id, path: f.path, file_name: f.file_name, sha256: f.sha256 })),
       p_answers: latest.answers.map((x) => ({ question_id: x.question_id, answer: (draft[x.question_id] ?? x.answer).trim() })),
       // p_confirmed omitted: the previous version's confirmations are kept
+      // shown only right after a declared submission of this work, in the same flow
+      p_declared: true,
     });
     setSaving(false);
     if (e) return setError(qrErrorMessage(e.message));

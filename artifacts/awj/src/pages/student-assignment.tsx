@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Redirect, useParams } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CalendarClock, CheckCircle2, ChevronDown, Clock, HelpCircle, Lock, RefreshCw, Users } from 'lucide-react';
+import { ArrowRight, CalendarClock, CheckCircle2, ChevronDown, Clock, HelpCircle, Lock, RefreshCw, RotateCcw, Users } from 'lucide-react';
 import { AppHeader, PageShell, STATUS_CLASSES, StatusBadge } from '@/components/shared';
 import { AssignmentView } from '@/components/assignment/AssignmentView';
 import { PrecheckDialog } from '@/components/submission/PrecheckDialog';
@@ -22,6 +22,8 @@ import type { MyClass } from '@/lib/classes';
 import { fetchSubmissions, formatShort, studentStatus, submitErrorMessage, type Submission } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import { ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
+import { DeclarationCheck } from '@/components/shared/DeclarationCheck';
+import { STUDENT_DECLARATION } from '@/lib/pearson';
 
 type Full = AssignmentFull & { classes: { name: string } | null };
 
@@ -79,7 +81,7 @@ export default function StudentAssignment() {
   return (
     <PageShell width="default">
       <AppHeader />
-      <div className="mx-auto max-w-3xl pb-36">
+      <div className="mx-auto max-w-3xl pb-56">
         <div className="mt-10 animate-rise">
           <Link href="/s/join" data-testid="link-back" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
             <ArrowRight className="h-4 w-4" />
@@ -151,7 +153,10 @@ function Workspace({
   }, []);
   const pastDue = !!a.due_at && new Date(a.due_at).getTime() <= now;
   const isGroup = a.submission_mode === 'group';
-  const canSubmit = (!pastDue || a.allow_late) && (!isGroup || !!groupName);
+  // Pearson: once a result is sent, only an approved resubmission (until its date) can be submitted.
+  const resubUntil = myResult?.resubmit_state === 'open' ? myResult.resubmit_until : null;
+  const resubOpen = !!resubUntil && new Date(resubUntil).getTime() > now;
+  const canSubmit = results.isSuccess && (myResult ? resubOpen : !pastDue || a.allow_late) && (!isGroup || !!groupName);
 
   const [composing, setComposing] = useState(() => !latest);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -160,6 +165,7 @@ function Workspace({
   const [justSubmitted, setJustSubmitted] = useState<number | null>(null);
   const [report, setReport] = useState<PrecheckResult | null>(null);
   const [confirmed, setConfirmed] = useState<number[]>([]);
+  const [declared, setDeclared] = useState(false);
 
   const status =
     myResult?.is_latest
@@ -222,6 +228,7 @@ function Workspace({
       })),
       p_answers: answerList(),
       p_confirmed: confirmed,
+      p_declared: declared,
     });
     setBusy(false);
     setReport(null);
@@ -233,6 +240,7 @@ function Workspace({
     const version = (data as { version: number }).version;
     setJustSubmitted(version);
     setConfirmed([]);
+    setDeclared(false);
     setComposing(false);
     uploads.reset();
     toast({ title: `تم التسليم — النسخة ${version}` });
@@ -286,14 +294,21 @@ function Workspace({
           </ul>
         </section>
       )}
-      {pastDue && a.allow_late && (!latest || composing) && (
+      {resubOpen && (
+        <Notice tone="green" icon={<RotateCcw className="h-5 w-5" />}>
+          <span data-testid="text-resubmit-allowed">
+            مسموح لك بإعادة التسليم حتى <span className="font-semibold">{formatDue(resubUntil!)}</span>
+          </span>
+        </Notice>
+      )}
+      {!myResult && pastDue && a.allow_late && (!latest || composing) && (
         <Notice tone="yellow" icon={<Clock className="h-5 w-5" />}>انتهى الموعد، وتسليمك سيُعلَّم متأخراً.</Notice>
       )}
-      {pastDue && !a.allow_late && (
+      {!myResult && pastDue && !a.allow_late && (
         <Notice tone="red" icon={<Lock className="h-5 w-5" />}>انتهى موعد التسليم.</Notice>
       )}
 
-      {myResult && !composing && <MyResultCard r={myResult} onNewVersion={canSubmit ? startNewVersion : undefined} />}
+      {myResult && !composing && <MyResultCard r={myResult} />}
 
       {latest && !composing && (
         <section data-testid="card-latest" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-card-border bg-card p-4">
@@ -405,6 +420,7 @@ function Workspace({
             {errors.form && (
               <p data-error="true" data-testid="error-submit" className="mb-2 text-center text-sm text-status-red">{errors.form}</p>
             )}
+            <DeclarationCheck text={STUDENT_DECLARATION} checked={declared} onChange={setDeclared} className="mb-2 py-2 text-xs sm:text-sm" testId="check-student-declaration" />
             <div className="flex gap-3">
               {latest && (
                 <button
@@ -422,7 +438,7 @@ function Workspace({
               <button
                 type="button"
                 onClick={() => void check()}
-                disabled={busy}
+                disabled={busy || !declared}
                 data-testid="button-submit"
                 className={cn(btn({ size: 'xl' }), 'flex-1 font-bold')}
               >

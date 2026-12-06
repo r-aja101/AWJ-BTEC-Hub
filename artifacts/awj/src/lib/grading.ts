@@ -13,8 +13,9 @@ export const VERDICTS: { value: Verdict; label: string; icon: string; tone: Stat
 ];
 export const VERDICT_TONE: Record<Verdict, StatusTone> = { met: 'green', partial: 'yellow', not_met: 'red' };
 export const VERDICT_LABEL: Record<Verdict, string> = { met: 'تحقق', partial: 'ناقص', not_met: 'لم يتحقق' };
-export const RESULT_LABEL: Record<FeedbackResult, string> = { graded: 'تم التقييم', needs_revision: 'مطلوب تعديل' };
-export const RESULT_TONE: Record<FeedbackResult, StatusTone> = { graded: 'green', needs_revision: 'yellow' };
+/** Pearson: after assessment the status is only "تم التقييم" (no "needs revision" wording). */
+export const RESULT_LABEL: Record<FeedbackResult, string> = { graded: 'تم التقييم', needs_revision: 'تم التقييم' };
+export const RESULT_TONE: Record<FeedbackResult, StatusTone> = { graded: 'green', needs_revision: 'green' };
 
 // ---------------------------------------------------------------- RPC rows
 
@@ -26,6 +27,7 @@ export interface OverviewItem {
   version: number;
   submitted_at: string;
   is_late: boolean;
+  is_resubmission: boolean;
   marked: number;
   sent: boolean;
   sent_at: string | null;
@@ -45,7 +47,22 @@ export interface SubmissionGrading {
   marks: MarkRow[];
   comments: string[];
   notes: string[];
-  feedback: { student_id: string; grade: Grade; result: FeedbackResult; body: string; sent_at: string }[];
+  feedback: { student_id: string; grade: Grade; result: FeedbackResult; body: string; sent_at: string; teacher_declared_at: string | null }[];
+  declared_at: string | null;
+  is_resubmission: boolean;
+  /** Verdicts of the last assessed version (only on a resubmission). */
+  previous: { criterion_id: string; verdict: Verdict }[] | null;
+  resubmission: Resubmission | null;
+  /** Last moment a resubmission can be requested (15 working days after the result). */
+  resubmit_deadline: string | null;
+}
+
+export interface Resubmission {
+  status: 'pending' | 'approved' | 'rejected';
+  due_at: string;
+  requested_at: string;
+  decided_by_name: string | null;
+  decided_at: string | null;
 }
 
 export interface BankComment {
@@ -76,6 +93,9 @@ export interface MyResult {
   marks: ResultMark[];
   body: string;
   sent_at: string;
+  /** Approved resubmission due date (null when none). */
+  resubmit_until: string | null;
+  resubmit_state: 'first' | 'open' | 'graded' | 'used' | 'expired';
 }
 
 async function call<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -96,7 +116,8 @@ export const setReviewComments = (submission: string, comments: string[]) =>
   call<void>('set_review_comments', { p_submission: submission, p_comments: comments });
 export const deleteBankComment = (id: string) => call<void>('delete_bank_comment', { p_id: id });
 export const sendFeedback = (submission: string, body: string, extra: Record<string, string>) =>
-  call<{ student_id: string; grade: Grade; result: FeedbackResult }[]>('send_feedback', { p_submission: submission, p_body: body, p_extra: extra });
+  call<{ student_id: string; grade: Grade; result: FeedbackResult }[]>('send_feedback', { p_submission: submission, p_body: body, p_extra: extra, p_declared: true });
+export const requestResubmission = (submission: string) => call<{ id: string; status: 'pending'; due_at: string }>('request_resubmission', { p_submission: submission });
 export const addNoteToMany = (submissions: string[], note: string) => call<number>('add_note_to_many', { p_submissions: submissions, p_note: note });
 
 /** Arabic message for grading RPC errors. */
@@ -115,6 +136,16 @@ export function gradingErrorMessage(message: string): string {
       return 'لا يوجد طلاب في هذه المجموعة الآن';
     case 'AWJ_FORBIDDEN':
       return 'لا تملك صلاحية تصحيح هذا التسليم';
+    case 'AWJ_DECLARATION_REQUIRED':
+      return 'أكّد أصالة العمل قبل الإرسال';
+    case 'AWJ_RESUBMIT_EXISTS':
+      return 'طُلبت إعادة التسليم لهذا الطالب من قبل';
+    case 'AWJ_RESUBMIT_USED':
+      return 'هذه إعادة تسليم، ولا تُسمح إعادة ثانية';
+    case 'AWJ_RESUBMIT_EXPIRED':
+      return 'مرّت 15 يوم عمل على النتيجة';
+    case 'AWJ_NOT_GRADED':
+      return 'أرسل النتيجة أولاً';
     default:
       return 'تعذّر الحفظ، حاول مرة أخرى';
   }
@@ -153,43 +184,29 @@ export function flattenCriteria(tasks: TaskRow[]) {
 }
 
 // ---------------------------------------------------------------- auto feedback (templates)
+// Pearson: after assessment, feedback only states what was achieved and why, and what was not
+// achieved and why. No imperatives and no advice on how to improve.
 
 type VerbKey = CriterionVerb | 'none';
 
-const PRAISE: Record<VerbKey, string> = {
+/** "حققت B.P3 لأنك …" */
+const ACHIEVED: Record<VerbKey, string> = {
   describe: 'وصفت المطلوب بوضوح',
   explain: 'شرحت الأسباب والعلاقات بوضوح',
-  analyse: 'حلّلت الموضوع بعمق وربطت الأسباب بالنتائج',
+  analyse: 'حلّلت الموضوع وربطت الأسباب بالنتائج',
   justify: 'برّرت اختياراتك بأسباب مقنعة',
-  evaluate: 'قيّمت العمل بتوازن ووصلت لحكم واضح',
-  none: 'أنجزت المطلوب كاملاً',
+  evaluate: 'قيّمت العمل بتوازن ووصلت إلى حكم واضح',
+  none: 'أنجزت المطلوب في هذا المعيار',
 };
 
-const STARTED: Record<VerbKey, string> = {
-  describe: 'وصفت جزءاً من المطلوب',
-  explain: 'بدأت الشرح',
-  analyse: 'بدأت التحليل',
-  justify: 'ذكرت اختيارك',
-  evaluate: 'بدأت التقييم',
-  none: 'أنجزت جزءاً من المطلوب',
-};
-
-const MISSING: Record<VerbKey, string> = {
-  describe: 'بعض التفاصيل',
-  explain: 'شرح الأسباب',
-  analyse: 'الربط بين الأسباب والنتائج',
-  justify: 'تبرير اختيارك',
-  evaluate: 'حكم واضح في النهاية',
-  none: 'إكمال المطلوب',
-};
-
-const ACTION: Record<VerbKey, string> = {
-  describe: 'صِف كل العناصر المطلوبة بالتفصيل وبالترتيب',
-  explain: 'اشرح لماذا وكيف، وليس ماذا فقط، مع مثال',
-  analyse: 'حلّل الأسباب والنتائج واربط بينها بأمثلة من عملك',
-  justify: 'برّر اختيارك بأسباب واضحة مقارنة بالبدائل',
-  evaluate: 'قيّم نقاط القوة والضعف ثم اكتب حكماً واضحاً واقترح تحسينات',
-  none: 'أكمل المطلوب في هذا المعيار كاملاً',
+/** "لم يتحقق B.M2 لأن …" */
+const NOT_ACHIEVED: Record<VerbKey, string> = {
+  describe: 'الوصف لم يغطِّ كل العناصر المطلوبة',
+  explain: 'الأسباب لم تُشرح',
+  analyse: 'الأسباب لم تُربط بالنتائج',
+  justify: 'الاختيار لم يُبرَّر',
+  evaluate: 'العمل لم يصل إلى حكم واضح',
+  none: 'المطلوب في هذا المعيار غير مكتمل',
 };
 
 const sentence = (s: string) => {
@@ -203,39 +220,26 @@ function joinCodes(codes: string[]) {
 }
 
 /**
- * Arabic feedback paragraph from the verdicts: praise (✅) → what is missing (⚠️) → how to
- * reach the rest (❌), then the teacher's notes and bank comments. Unmarked criteria are skipped.
+ * Arabic feedback paragraph from the verdicts: achieved (✅) and why, then not achieved (⚠️/❌, P first)
+ * and why, then the teacher's notes and bank comments. A criterion's note is the reason. Unmarked
+ * criteria are skipped.
  */
 export function composeFeedback(list: GradedCriterion[], comments: string[] = [], notes: string[] = []): string {
   const parts: string[] = [];
   const key = (c: GradedCriterion): VerbKey => c.verb ?? 'none';
 
-  // ✅ met: criteria with the same verb and no note share one sentence
-  const met = list.filter((c) => c.verdict === 'met');
+  // ✅ achieved: criteria with the same verb and no note share one sentence
   const plain = new Map<VerbKey, string[]>();
-  for (const c of met) {
-    if (c.note) parts.push(sentence(`أحسنت في ${c.code}، ${PRAISE[key(c)]}: ${c.note}`));
+  for (const c of list.filter((x) => x.verdict === 'met')) {
+    if (c.note) parts.push(sentence(`حققت ${c.code}: ${c.note}`));
     else plain.set(key(c), [...(plain.get(key(c)) ?? []), c.code]);
   }
-  for (const [verb, codes] of plain) parts.push(sentence(`أحسنت في ${joinCodes(codes)}، ${PRAISE[verb]}`));
+  for (const [verb, codes] of plain) parts.push(sentence(`حققت ${joinCodes(codes)} لأنك ${ACHIEVED[verb]}`));
 
-  // ⚠️ partial
-  for (const c of list.filter((x) => x.verdict === 'partial')) {
-    const why = c.note ?? MISSING[key(c)];
-    parts.push(sentence(`في ${c.code} ${STARTED[key(c)]} لكن ينقصك ${why}`), sentence(ACTION[key(c)]));
-  }
-
-  // ❌ not met (P first: those block the grade)
-  const notMet = list.filter((x) => x.verdict === 'not_met');
+  // ⚠️ / ❌ not achieved (P first: those decide the grade)
   const order: Record<CriterionLevel, number> = { P: 0, M: 1, D: 2 };
-  for (const c of [...notMet].sort((x, y) => order[x.level] - order[y.level])) {
-    const note = c.note ? ` (${c.note})` : '';
-    parts.push(
-      c.level === 'P'
-        ? sentence(`${c.code} لم يتحقق بعد${note}: ${ACTION[key(c)]}`)
-        : sentence(`لتحقيق ${c.code}${note} ${ACTION[key(c)]}`),
-    );
-  }
+  const missed = list.filter((x) => x.verdict === 'partial' || x.verdict === 'not_met').sort((x, y) => order[x.level] - order[y.level]);
+  for (const c of missed) parts.push(sentence(c.note ? `لم يتحقق ${c.code}: ${c.note}` : `لم يتحقق ${c.code} لأن ${NOT_ACHIEVED[key(c)]}`));
 
   for (const t of [...comments, ...notes]) parts.push(sentence(t));
   return parts.join(' ');

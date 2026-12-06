@@ -21,10 +21,13 @@ export interface ExportRow {
   version: number | null;
   submitted_at: string | null;
   is_late: boolean | null;
+  is_resubmission: boolean;
+  /** Student's authenticity declaration (null: none, e.g. older work). */
+  declared_at: string | null;
   marks: ExportMark[];
   /** From the current verdicts; null when nothing is marked yet. */
   grade: Grade | null;
-  feedback: { grade: Grade; result: FeedbackResult; body: string; sent_at: string } | null;
+  feedback: { grade: Grade; result: FeedbackResult; body: string; sent_at: string; teacher_declared_at: string | null } | null;
   files: { path: string; file_name: string; task: string; kind: string }[];
 }
 
@@ -66,6 +69,11 @@ export function feedbackStatus(r: ExportRow): string {
   return 'لم تُرسل بعد';
 }
 
+/** Authenticity declarations (Pearson): when each one was given. */
+export const studentDeclaration = (r: ExportRow) => (!r.submission_id ? '' : r.declared_at ? `أقرّ ${ammanTime(r.declared_at)}` : 'لا يوجد');
+export const teacherDeclaration = (r: ExportRow) =>
+  !r.feedback ? '' : r.feedback.teacher_declared_at ? `أكّد ${ammanTime(r.feedback.teacher_declared_at)}` : 'لا يوجد';
+
 async function writeBook(sheetName: string, aoa: (string | number | null)[][], widths: number[], file: string,
                          links: { r: number; c: number; url: string }[] = []) {
   const XLSX = await import('xlsx');
@@ -85,18 +93,22 @@ async function writeBook(sheetName: string, aoa: (string | number | null)[][], w
 
 export async function exportAssignment(d: ExportData) {
   const crit = d.criteria.map((c) => c.code);
-  const head = ['الطالب', 'المجموعة', 'آخر نسخة', 'وقت التسليم', 'متأخر', ...crit, 'التقدير النهائي', 'حالة التغذية الراجعة'];
+  const head = ['الطالب', 'المجموعة', 'آخر نسخة', 'وقت التسليم', 'متأخر', 'إعادة تسليم', ...crit, 'التقدير النهائي', 'حالة التغذية الراجعة',
+    'إقرار الطالب بالأصالة', 'تأكيد المعلم للأصالة'];
   const rows = d.rows.map((r) => [
     r.name,
     r.group ?? '',
     r.version ?? '',
     r.submitted_at ? ammanTime(r.submitted_at) : 'لم يسلّم',
     r.submission_id ? (r.is_late ? 'نعم' : 'لا') : '',
+    r.submission_id ? (r.is_resubmission ? 'نعم' : 'لا') : '',
     ...d.criteria.map((c) => verdictCell(r, c.id)),
     r.grade ?? '',
     feedbackStatus(r),
+    studentDeclaration(r),
+    teacherDeclaration(r),
   ]);
-  await writeBook('النتائج', [head, ...rows], [24, 16, 9, 18, 8, ...crit.map(() => 13), 14, 22],
+  await writeBook('النتائج', [head, ...rows], [24, 16, 9, 18, 8, 10, ...crit.map(() => 13), 14, 22, 22, 22],
     `${safe(d.title)} - ${safe(d.class_name)} - ${today()}.xlsx`);
 }
 
@@ -145,7 +157,7 @@ export async function exportSample(d: ExportData, studentIds: string[]) {
     [`عينة للمقيّم — ${d.title} — ${d.class_name}`],
     [`روابط الملفات صالحة ${SAMPLE_LINK_DAYS} أيام فقط (حتى ${ammanTime(new Date(Date.now() + SAMPLE_LINK_DAYS * 86400e3).toISOString())})`],
     [],
-    ['الطالب', 'التقدير', ...crit, 'التغذية الراجعة المرسلة', ...Array.from({ length: maxFiles }, (_, i) => `ملف ${i + 1}`)],
+    ['الطالب', 'التقدير', ...crit, 'التغذية الراجعة المرسلة', 'إقرار الطالب بالأصالة', 'تأكيد المعلم للأصالة', ...Array.from({ length: maxFiles }, (_, i) => `ملف ${i + 1}`)],
   ];
   const links: { r: number; c: number; url: string }[] = [];
   rows.forEach((r) => {
@@ -154,14 +166,16 @@ export async function exportSample(d: ExportData, studentIds: string[]) {
       r.grade ?? '',
       ...d.criteria.map((c) => verdictCell(r, c.id)),
       r.feedback?.body ?? 'لم تُرسل بعد',
+      studentDeclaration(r),
+      teacherDeclaration(r),
     ];
     r.files.forEach((f, i) => {
       const url = urls[f.path];
       line.push(`${f.task}: ${f.file_name}`);
-      if (url) links.push({ r: aoa.length, c: 2 + crit.length + 1 + i, url });
+      if (url) links.push({ r: aoa.length, c: 2 + crit.length + 3 + i, url });
     });
     aoa.push(line);
   });
-  await writeBook('العينة', aoa, [24, 9, ...crit.map(() => 13), 60, ...Array.from({ length: maxFiles }, () => 28)],
+  await writeBook('العينة', aoa, [24, 9, ...crit.map(() => 13), 60, 22, 22, ...Array.from({ length: maxFiles }, () => 28)],
     `عينة المقيم - ${safe(d.title)} - ${safe(d.class_name)} - ${today()}.xlsx`, links);
 }

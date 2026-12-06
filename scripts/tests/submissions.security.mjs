@@ -9,7 +9,7 @@ const inDays = (d) => new Date(Date.now() + d * 86400e3).toISOString();
 const err = (r) => (typeof r.json === 'object' && r.json?.message) || '';
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const save = (id, cls, data, publish, token) => rpc('save_assignment', { p_id: id, p_class: cls, p_data: data, p_publish: publish }, token);
-const submit = (a, files, answers, token) => rpc('submit_assignment', { p_assignment: a, p_files: files, p_answers: answers }, token);
+const submit = (a, files, answers, token) => rpc('submit_assignment', { p_declared: true, p_assignment: a, p_files: files, p_answers: answers }, token);
 const base = (over = {}) => ({
   title: 'واجب التسليم',
   due_at: inDays(7),

@@ -15,7 +15,8 @@ export interface QrInfo {
   late: boolean;
   /** Set when the QR belongs to one task. */
   task_id: string | null;
-  blocked: 'no_group' | 'deadline' | null;
+  /** graded: the result was sent and no resubmission is open (Pearson). */
+  blocked: 'no_group' | 'deadline' | 'graded' | null;
   latest_version: number | null;
   tasks: { id: string; letter: string; title: string | null; files: number }[];
 }
@@ -39,8 +40,8 @@ export async function qrOpen(token: string): Promise<QrInfo> {
   return data as QrInfo;
 }
 
-export async function submitByQr(token: string, task: string, files: { path: string; sha256: string; dhash?: string | null }[], note?: string): Promise<QrSubmitResult> {
-  const { data, error } = await supabase!.rpc('submit_by_qr', { p_token: token, p_task: task, p_files: files, p_note: note?.trim() || null });
+export async function submitByQr(token: string, task: string, files: { path: string; sha256: string; dhash?: string | null }[], note: string | undefined, declared: boolean): Promise<QrSubmitResult> {
+  const { data, error } = await supabase!.rpc('submit_by_qr', { p_token: token, p_task: task, p_files: files, p_note: note?.trim() || null, p_declared: declared });
   if (error) throw error;
   return data as QrSubmitResult;
 }
@@ -51,6 +52,8 @@ export function qrErrorMessage(message: string): string {
   if (message.includes('AWJ_NOT_IN_CLASS') || message.includes('AWJ_FORBIDDEN')) return 'أنت لست في هذا الصف.';
   if (message.includes('AWJ_NO_GROUP')) return 'أنت لست في مجموعة، كلّم أستاذك.';
   if (message.includes('AWJ_DEADLINE_PASSED')) return 'انتهى موعد التسليم.';
+  if (message.includes('AWJ_RESUBMIT_NOT_ALLOWED')) return 'تم تقييم عملك، ولا يمكن التسليم مرة أخرى إلا بموافقة على إعادة التسليم.';
+  if (message.includes('AWJ_DECLARATION_REQUIRED')) return 'أقرّ بأن العمل من إنتاجك قبل التسليم.';
   if (message.includes('AWJ_TOO_MANY_FILES')) return 'عدد الصور كبير، احذف بعضها.';
   if (message.includes('AWJ_INVALID_FILE') || message.includes('AWJ_FILE_TOO_LARGE')) return 'تعذّر قبول الصورة، صوّرها مرة أخرى.';
   if (message.includes('AWJ_INVALID_NOTE')) return 'التعليق طويل، اختصره.';

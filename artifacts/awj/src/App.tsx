@@ -30,6 +30,7 @@ const ProfilePage = lazy(() => import('@/pages/profile'));
 const TeacherWork = lazy(() => import('@/pages/teacher-work'));
 const StudentResults = lazy(() => import('@/pages/student-results'));
 const StudentScan = lazy(() => import('@/pages/student-scan'));
+const CoordinatorResubmissions = lazy(() => import('@/pages/coordinator-resubmissions'));
 import {
   Route,
   Switch,
@@ -66,6 +67,9 @@ function Router() {
         </Route>
         <Route path="/coordinator">
           <RequireUser roles={['coordinator']}><CoordinatorHome /></RequireUser>
+        </Route>
+        <Route path="/coordinator/resubmissions">
+          <RequireUser roles={['coordinator']}><CoordinatorResubmissions /></RequireUser>
         </Route>
         <Route path="/t">
           <RequireUser roles={['teacher']}><TeacherHome /></RequireUser>

@@ -14,6 +14,9 @@ import {
 import { GradeLetter } from './GradeLetter';
 import { RESULT_LABEL, type FeedbackResult, type Grade } from '@/lib/grading';
 import { btn } from '@/components/shared/kit';
+import { DeclarationCheck } from '@/components/shared/DeclarationCheck';
+import { ImperativeWarning } from './ImperativeWarning';
+import { TEACHER_DECLARATION } from '@/lib/pearson';
 
 interface Props {
   open: boolean;
@@ -43,6 +46,7 @@ function Editor({ initialBody, extras, grade, result, alreadySent, unmarked, onS
   const [body, setBody] = useState(initialBody);
   const [busy, setBusy] = useState(false);
   const [warn, setWarn] = useState(false);
+  const [declared, setDeclared] = useState(false);
   async function go() {
     setWarn(false);
     setBusy(true);
@@ -56,7 +60,7 @@ function Editor({ initialBody, extras, grade, result, alreadySent, unmarked, onS
         <div>
           <DialogTitle className="font-display text-xl">الفيدباك</DialogTitle>
           <DialogDescription>
-            الحالة بعد الإرسال: <span className={result === 'graded' ? 'text-status-green' : 'text-status-yellow'}>{RESULT_LABEL[result]}</span>
+            الحالة بعد الإرسال: <span className="text-status-green">{RESULT_LABEL[result]}</span>
           </DialogDescription>
         </div>
       </div>
@@ -70,6 +74,7 @@ function Editor({ initialBody, extras, grade, result, alreadySent, unmarked, onS
         data-testid="input-feedback"
         className="w-full resize-y rounded-xl border border-input bg-background p-3 text-sm leading-7 outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
       />
+      <ImperativeWarning text={body} className="-mt-2" />
       {extras.length > 0 && (
         <div className="flex flex-col gap-2">
           <div className="text-xs font-medium text-muted-foreground">يُضاف لكل طالب عدّلت له معياراً:</div>
@@ -81,9 +86,10 @@ function Editor({ initialBody, extras, grade, result, alreadySent, unmarked, onS
           ))}
         </div>
       )}
+      <DeclarationCheck text={TEACHER_DECLARATION} checked={declared} onChange={setDeclared} testId="check-teacher-declaration" />
       <button
         type="button"
-        disabled={busy || !body.trim()}
+        disabled={busy || !body.trim() || !declared}
         onClick={() => (unmarked.length > 0 ? setWarn(true) : void go())}
         data-testid="button-send-feedback"
         className={btn({ size: 'lg' })}

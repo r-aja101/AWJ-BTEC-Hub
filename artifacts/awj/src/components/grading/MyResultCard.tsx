@@ -1,22 +1,18 @@
-import { RefreshCw } from 'lucide-react';
 import { STATUS_CLASSES, StatusBadge } from '@/components/shared';
 import { GradeLetter } from './GradeLetter';
 import { GRADE_LABEL, RESULT_LABEL, RESULT_TONE, VERDICT_LABEL, VERDICT_TONE, type MyResult } from '@/lib/grading';
 import { formatShort } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
-import { btn } from '@/components/shared/kit';
 
-/** Student "نتيجتي": shown only after the teacher sent the feedback. */
-export function MyResultCard({ r, onNewVersion }: { r: MyResult; onNewVersion?: () => void }) {
-  const revision = r.result === 'needs_revision';
-  const missing = r.marks.filter((m) => m.verdict !== 'met');
+/**
+ * Student "نتيجتي": shown only after the teacher sent the feedback. Pearson: the status is only
+ * "تم التقييم", and nothing here tells the student how to improve (no "سلّم نسخة جديدة").
+ */
+export function MyResultCard({ r }: { r: MyResult }) {
   return (
     <section
       data-testid="section-my-result"
-      className={cn(
-        'rounded-2xl border bg-card p-4 sm:p-5 animate-rise',
-        revision ? 'border-status-yellow-border' : 'border-status-green-border',
-      )}
+      className="rounded-2xl border border-card-border bg-card p-4 sm:p-5 animate-rise"
     >
       <div className="flex flex-wrap items-center gap-3">
         <GradeLetter grade={r.grade} />
@@ -54,33 +50,6 @@ export function MyResultCard({ r, onNewVersion }: { r: MyResult; onNewVersion?: 
       </ul>
 
       <p dir="auto" data-testid="text-feedback" className="mt-4 whitespace-pre-wrap text-sm leading-7">{r.body}</p>
-
-      {revision && r.is_latest && (
-        <div className="mt-4 rounded-xl border border-status-yellow-border bg-status-yellow-soft p-3">
-          <div className="text-sm font-semibold text-status-yellow">المطلوب لتعديل عملك</div>
-          <ul className="mt-2 flex flex-col gap-1.5 text-sm">
-            {missing.map((m) => (
-              <li key={m.criterion_id} className="flex gap-2">
-                <span dir="ltr" className="shrink-0 font-display font-bold">{m.code}</span>
-                <span dir="auto" className="text-muted-foreground">
-                  {m.note ?? m.description}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {onNewVersion && (
-            <button
-              type="button"
-              onClick={onNewVersion}
-              data-testid="button-result-new-version"
-              className={cn(btn(), 'mt-3')}
-            >
-              <RefreshCw className="h-4 w-4" />
-              سلّم نسخة جديدة
-            </button>
-          )}
-        </div>
-      )}
     </section>
   );
 }

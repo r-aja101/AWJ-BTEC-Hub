@@ -242,6 +242,10 @@ export function submitErrorMessage(message: string): { field?: string; text: str
       return { text: 'أحد الملفات لم يُرفع بشكل صحيح، احذفه وارفعه مرة أخرى' };
     case 'AWJ_FORBIDDEN':
       return { text: 'لا يمكنك التسليم على هذا الواجب' };
+    case 'AWJ_DECLARATION_REQUIRED':
+      return { text: 'أقرّ بأن العمل من إنتاجك قبل التسليم' };
+    case 'AWJ_RESUBMIT_NOT_ALLOWED':
+      return { text: 'تم تقييم عملك، ولا يمكن التسليم مرة أخرى إلا بموافقة على إعادة التسليم' };
     default:
       return { text: 'تعذّر التسليم، حاول مرة أخرى' };
   }

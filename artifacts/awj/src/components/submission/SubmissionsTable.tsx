@@ -3,7 +3,8 @@ import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ClipboardCheck, MessageSquarePlus, Users } from 'lucide-react';
 import { StatusBadge, type StatusTone } from '@/components/shared';
-import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
+import { EmptyState, ErrorState, LoadingBlock, Tag, btn } from '@/components/shared/kit';
+import { ImperativeWarning } from '@/components/grading/ImperativeWarning';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/lib/supabase';
 import type { AssignmentFull } from '@/lib/assignments';
@@ -234,12 +235,24 @@ export function SubmissionsTable({ a }: { a: AssignmentFull }) {
 
 function GradingCell({ g }: { g: OverviewItem | undefined }) {
   if (!g) return null;
-  if (!g.sent) return <span className="text-xs text-muted-foreground">ينتظر التصحيح</span>;
+  const again = g.is_resubmission && (
+    <Tag tone="primary" data-testid={`badge-resubmission-${g.submission_id}`}>
+      إعادة تسليم
+    </Tag>
+  );
+  if (!g.sent)
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        {again}
+        <span className="text-xs text-muted-foreground">ينتظر التصحيح</span>
+      </span>
+    );
   const first = g.results[0];
   const anyRevision = g.results.some((x) => x.result === 'needs_revision');
   const result = anyRevision ? 'needs_revision' : 'graded';
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {again}
       {first && <GradeLetter grade={first.grade} size="sm" />}
       <StatusBadge tone={RESULT_TONE[result]} label={RESULT_LABEL[result]} />
     </span>
@@ -262,10 +275,11 @@ function BulkNoteDialog({ open, onOpenChange, ids, onDone, assignmentId }: { ope
           maxLength={500}
           rows={4}
           dir="auto"
-          placeholder="مثال: انتبهوا لترقيم الصفحات"
+          placeholder="مثال: الصفحات غير مرقّمة"
           data-testid="input-bulk-note"
           className="w-full resize-y rounded-xl border border-input bg-background p-3 text-sm outline-none focus:border-primary"
         />
+        <ImperativeWarning text={note} />
         <button
           type="button"
           disabled={busy || !note.trim()}

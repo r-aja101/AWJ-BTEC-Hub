@@ -25,7 +25,7 @@ async function file(student, assignment, task, kind, { body, text, dhash } = {})
   if (up.status !== 200) throw new Error(`upload failed ${up.status}`);
   return { task_id: task, path, file_name: `f.${ext}`, sha256: sha(body), extracted_text: text ?? null, dhash: dhash ?? null };
 }
-const submit = (s, a, files) => rpc('submit_assignment', { p_assignment: a, p_files: files, p_answers: [] }, s.token);
+const submit = (s, a, files) => rpc('submit_assignment', { p_declared: true, p_assignment: a, p_files: files, p_answers: [] }, s.token);
 const pairsOf = (a) => service(`similarity_pairs?select=*&assignment_id=eq.${a}`);
 
 try {

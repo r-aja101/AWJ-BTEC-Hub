@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Check, Plus } from 'lucide-react';
 import type { BankComment } from '@/lib/grading';
+import { ImperativeWarning } from './ImperativeWarning';
 import { cn } from '@/lib/utils';
 
 /** Bank chips: click adds / removes; a typed comment is added and saved to the bank. */
@@ -61,6 +62,7 @@ export function CommentBank({ bank, selected, onChange }: { bank: BankComment[];
           <Plus className="h-4 w-4" />
         </button>
       </form>
+      <ImperativeWarning text={text} className="mt-1.5" />
     </section>
   );
 }

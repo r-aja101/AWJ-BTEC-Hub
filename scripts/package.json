@@ -8,7 +8,7 @@
     "migrate": "tsx ./src/migrate.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "seed-schools": "tsx ./src/seed-schools.ts",
-    "rls-test": "node tests/accounts.security.mjs && node tests/classes.security.mjs && node tests/assignments.security.mjs && node tests/submissions.security.mjs && node tests/radar.security.mjs && node tests/grading.security.mjs && node tests/qr.security.mjs && node tests/activity.security.mjs && node tests/precheck.security.mjs && node tests/similarity.security.mjs && node tests/export.security.mjs && node tests/demo.security.mjs",
+    "rls-test": "node tests/accounts.security.mjs && node tests/classes.security.mjs && node tests/assignments.security.mjs && node tests/submissions.security.mjs && node tests/radar.security.mjs && node tests/grading.security.mjs && node tests/qr.security.mjs && node tests/activity.security.mjs && node tests/precheck.security.mjs && node tests/similarity.security.mjs && node tests/export.security.mjs && node tests/pearson.security.mjs && node tests/demo.security.mjs",
     "reset-demo": "tsx ./src/reset-demo.ts"
   },
   "devDependencies": {

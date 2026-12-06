@@ -34,7 +34,7 @@ async function send(student, assignment, tasks, answer, token = student.token) {
     await storageUpload('submission-files', path, token, body, PDF);
     files.push({ task_id: task, path, file_name: 'x.pdf', sha256: sha(body) });
   }
-  return rpc('submit_assignment', { p_assignment: assignment, p_files: files, p_answers: answer }, token);
+  return rpc('submit_assignment', { p_declared: true, p_assignment: assignment, p_files: files, p_answers: answer }, token);
 }
 const row = (radar, assignment, owner) => radar.rows.find((r) => r.assignment_id === assignment && (r.owner_student === owner || r.owner_group === owner));
 const rule = (radar, assignment, owner) => { const r = row(radar, assignment, owner); return r ? `${r.color}:${r.reason}` : 'missing'; };
