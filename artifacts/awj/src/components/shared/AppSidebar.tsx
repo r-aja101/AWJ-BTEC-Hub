@@ -481,6 +481,7 @@ function useNavGroups(role: UserRole): NavGroup[] {
       title: 'الإدارة',
       items: [
         { key: 'home', label: 'الرئيسية', icon: House, href: '/coordinator', active: exact('/coordinator') },
+          { key: 'announcements', label: 'إعلانات الصفوف', icon: Megaphone, href: '/t/announcements', active: (p) => p.startsWith('/t/announcements') },
         { key: 'users', label: 'المستخدمون', icon: Users, href: '/coordinator/users', section: 'users', active: (p, s = '') => p === '/coordinator/users' && !new URLSearchParams(s).has('section') },
         { key: 'pending', label: 'بانتظار الاعتماد', icon: UserCheck, href: '/coordinator/users?section=pending', section: 'pending', active: (p, s = '') => p === '/coordinator/users' && new URLSearchParams(s).get('section') === 'pending', count: { value: pending, tone: 'yellow', label: 'طلب' } },
       ],

@@ -7,8 +7,10 @@ import { EmptyState, ErrorState, LoadingBlock, PageTitle, Panel, btn } from '@/c
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/hooks/use-toast';
 import { fetchTeacherClasses, teacherClassesKey } from '@/lib/nav-data';
-import { createClassAnnouncement, fetchTeacherAnnouncements } from '@/lib/work-management';
+import { createClassAnnouncement, fetchTeacherAnnouncements, postAnnouncementAllClasses } from '@/lib/work-management';
 import { AnnouncementLifecycleMore } from '@/components/work/AnnouncementLifecycleMore';
+
+const ALL_SCHOOL_CLASSES = '__all_school_classes__';
 
 function dateLabel(value: string) {
   return new Intl.DateTimeFormat('ar-JO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
@@ -18,14 +20,19 @@ export default function TeacherAnnouncements() {
   const { profile } = useAuth();
   const qc = useQueryClient();
   const { toast } = useToast();
+  const isCoordinator = profile?.role === 'coordinator';
+  const isTeacher = profile?.role === 'teacher';
   const [classId, setClassId] = useState('');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const classes = useQuery({ queryKey: teacherClassesKey(profile?.id), enabled: !!profile?.id, queryFn: () => fetchTeacherClasses(profile!.id) });
+  const classes = useQuery({ queryKey: teacherClassesKey(profile?.id), enabled: isTeacher && !!profile?.id, queryFn: () => fetchTeacherClasses(profile!.id) });
   const announcements = useQuery({ queryKey: ['teacher-announcements'], queryFn: () => fetchTeacherAnnouncements() });
-  const create = useMutation({
-    mutationFn: () => createClassAnnouncement(classId, title.trim(), body.trim()),
-    onSuccess: async () => {
+  const create = useMutation<number | string, Error, { classId: string; title: string; body: string }>({
+    mutationFn: (values: { classId: string; title: string; body: string }) =>
+      values.classId === ALL_SCHOOL_CLASSES
+        ? postAnnouncementAllClasses(values.title, values.body)
+        : createClassAnnouncement(values.classId, values.title, values.body),
+    onSuccess: async (_result, values) => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['teacher-announcements'] }),
         qc.invalidateQueries({ queryKey: ['work-audit'] }),
@@ -33,15 +40,23 @@ export default function TeacherAnnouncements() {
       ]);
       setTitle('');
       setBody('');
-      toast({ title: 'تم نشر الإعلان للصف' });
+      toast({ title: values.classId === ALL_SCHOOL_CLASSES ? 'نُشر الإعلان لكل صفوف المدرسة ووصل التنبيه لطلابها' : 'تم نشر الإعلان للصف' });
     },
-    onError: () => toast({ title: 'تعذّر نشر الإعلان، حاول مرة أخرى', variant: 'destructive' }),
+    onError: (error) => toast({
+      title: error instanceof Error && error.message.includes('AWJ_NO_CLASSES')
+        ? 'لا توجد صفوف في المدرسة لنشر الإعلان فيها'
+        : 'تعذّر نشر الإعلان، حاول مرة أخرى',
+      variant: 'destructive',
+    }),
   });
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (!classId || !title.trim() || !body.trim()) return;
-    create.mutate();
+    const allowedClass = classId === ALL_SCHOOL_CLASSES
+      ? isCoordinator
+      : classes.data?.some((item) => item.id === classId);
+    if (!allowedClass || !title.trim() || !body.trim()) return;
+    create.mutate({ classId, title: title.trim(), body: body.trim() });
   }
 
   return (
@@ -50,13 +65,14 @@ export default function TeacherAnnouncements() {
       <PageTitle className="mt-9" title="إعلانات الصفوف" subtitle="رسالة واحدة واضحة تصل لطلاب الصف المختار." />
       <Panel className="mt-7">
         <h2 className="flex items-center gap-2 font-display text-lg font-semibold"><Plus className="h-5 w-5 text-primary" /> إعلان جديد</h2>
-        {classes.isLoading ? <LoadingBlock className="mt-4" height="h-12" /> : classes.isError ? <ErrorState className="mt-4" message="تعذّر تحميل الصفوف." onRetry={() => void classes.refetch()} /> : classes.data?.length ? (
+        {isTeacher && classes.isLoading ? <LoadingBlock className="mt-4" height="h-12" /> : isTeacher && classes.isError ? <ErrorState className="mt-4" message="تعذّر تحميل الصفوف." onRetry={() => void classes.refetch()} /> : (isCoordinator || classes.data?.length) ? (
           <form onSubmit={submit} className="mt-4 flex flex-col gap-4" data-testid="form-class-announcement">
             <label className="flex flex-col gap-2 text-sm font-medium">
               الصف
               <select value={classId} onChange={(e) => setClassId(e.target.value)} required data-testid="select-announcement-class" className="h-12 rounded-xl border border-input bg-background px-3 outline-none focus:border-primary">
                 <option value="">اختر الصف</option>
-                {classes.data.map((c) => <option value={c.id} key={c.id}>{c.name}</option>)}
+                {isCoordinator && <option value={ALL_SCHOOL_CLASSES}>كل صفوف المدرسة</option>}
+                {classes.data?.map((c) => <option value={c.id} key={c.id}>{c.name}</option>)}
               </select>
             </label>
             <label className="flex flex-col gap-2 text-sm font-medium">

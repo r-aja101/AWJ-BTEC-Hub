@@ -123,10 +123,10 @@ function Router() {
           <RequireUser roles={['teacher']}><TeacherArchived /></RequireUser>
         </Route>
         <Route path="/t/announcements">
-          <RequireUser roles={['teacher']}><TeacherAnnouncements /></RequireUser>
+          <RequireUser roles={['teacher', 'coordinator']}><TeacherAnnouncements /></RequireUser>
         </Route>
         <Route path="/t/announcements/:id">
-          <RequireUser roles={['teacher']}><TeacherAnnouncement /></RequireUser>
+          <RequireUser roles={['teacher', 'coordinator']}><TeacherAnnouncement /></RequireUser>
         </Route>
         <Route path="/t/activities">
           <RequireUser roles={['teacher']}><TeacherWork mode="activities" /></RequireUser>

@@ -79,5 +79,8 @@ export const fetchClassAnnouncement = (id: string) =>
 export const createClassAnnouncement = (classId: string, title: string, body: string) =>
   rpc<string>('create_class_announcement', { p_class: classId, p_title: title, p_body: body });
 
+export const postAnnouncementAllClasses = (title: string, body: string) =>
+  rpc<number>('post_announcement_all_classes', { p_title: title, p_body: body });
+
 export const deleteClassAnnouncement = (id: string) =>
   rpc<void>('delete_class_announcement', { p_id: id });

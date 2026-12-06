@@ -2,12 +2,12 @@ import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 
-export type NotificationKind = 'reminder' | 'question' | 'extension' | 'feedback' | 'activity_comment';
+export type NotificationKind = 'reminder' | 'question' | 'extension' | 'feedback' | 'activity_comment' | 'announcement';
 
 export interface AppNotification {
   id: string;
   kind: NotificationKind;
-  assignment_id: string;
+  assignment_id: string | null;
   body: string | null;
   due_at: string | null;
   created_at: string;
