@@ -37,6 +37,10 @@ if (process.argv.includes('build') && (!supabaseUrl || !supabaseAnonKey)) {
   throw new Error('SUPABASE_URL and SUPABASE_ANON_KEY must be set to build the app.');
 }
 
+// Public address of the published site (e.g. https://awj.replit.app), not a secret. WhatsApp and
+// other link previews need absolute og:image / og:url; without it they fall back to relative paths.
+const siteUrl = (process.env.SITE_URL ?? '').replace(/\/+$/, '');
+
 export default defineConfig({
   base: basePath,
   define: {
@@ -44,6 +48,10 @@ export default defineConfig({
     'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnonKey),
   },
   plugins: [
+    {
+      name: 'awj-site-url',
+      transformIndexHtml: { order: 'pre', handler: (html: string) => html.replaceAll('%SITE_URL%', siteUrl) },
+    },
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
@@ -77,6 +85,17 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, 'dist/public'),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // Long-lived vendor chunks: cached across releases, and the app chunk stays small.
+        manualChunks(id: string) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/[\\/]node_modules[\\/](\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/])?(react|react-dom|scheduler)[\\/]/.test(id)) return 'react';
+          if (id.includes('@supabase')) return 'supabase';
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     port,

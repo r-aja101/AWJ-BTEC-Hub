@@ -1,29 +1,32 @@
-import { type ReactNode } from 'react';
+import { Suspense, lazy, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AuthProvider } from '@/contexts/auth';
 import { GuestOnly, RequireUser } from '@/components/auth/RouteGuards';
+import { FullPageSpinner } from '@/components/auth/AuthStates';
 import NotFound from '@/pages/not-found';
 import Landing from '@/pages/landing';
 import Login from '@/pages/login';
 import Signup from '@/pages/signup';
-import WaitingHome from '@/pages/waiting-home';
-import CoordinatorHome from '@/pages/coordinator';
-import TeacherHome from '@/pages/teacher-home';
-import StudentJoin from '@/pages/student-join';
-import TeacherClass from '@/pages/teacher-class';
-import AssignmentEditor from '@/pages/assignment-editor';
-import AssignmentPage from '@/pages/assignment-view';
-import GradePage from '@/pages/grade';
-import QrPrint from '@/pages/qr-print';
-import SimilarityPage from '@/pages/similarity';
-import QrSubmit from '@/pages/qr-submit';
-import ActivityPage from '@/pages/activity';
-import StudentAssignment from '@/pages/student-assignment';
-import ProfilePage from '@/pages/profile';
 import { DemoBanner } from '@/components/shared/DemoBanner';
+
+// Signed-in pages load on demand: guests (landing / login / signup) never download them.
+const WaitingHome = lazy(() => import('@/pages/waiting-home'));
+const CoordinatorHome = lazy(() => import('@/pages/coordinator'));
+const TeacherHome = lazy(() => import('@/pages/teacher-home'));
+const StudentJoin = lazy(() => import('@/pages/student-join'));
+const TeacherClass = lazy(() => import('@/pages/teacher-class'));
+const AssignmentEditor = lazy(() => import('@/pages/assignment-editor'));
+const AssignmentPage = lazy(() => import('@/pages/assignment-view'));
+const GradePage = lazy(() => import('@/pages/grade'));
+const QrPrint = lazy(() => import('@/pages/qr-print'));
+const SimilarityPage = lazy(() => import('@/pages/similarity'));
+const QrSubmit = lazy(() => import('@/pages/qr-submit'));
+const ActivityPage = lazy(() => import('@/pages/activity'));
+const StudentAssignment = lazy(() => import('@/pages/student-assignment'));
+const ProfilePage = lazy(() => import('@/pages/profile'));
 import {
   Route,
   Switch,
@@ -38,6 +41,7 @@ const queryClient = new QueryClient({
 function Router() {
   return (
     <RoutedErrorBoundary>
+      <Suspense fallback={<FullPageSpinner />}>
       <Switch>
         <Route path="/">
           <GuestOnly><Landing /></GuestOnly>
@@ -98,6 +102,7 @@ function Router() {
         </Route>
         <Route component={NotFound} />
       </Switch>
+      </Suspense>
     </RoutedErrorBoundary>
   );
 }

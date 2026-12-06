@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Plus, Users, X } from 'lucide-react';
 import { NewWorkButton } from '@/components/activity/NewWorkDialog';
 import { AppHeader, PageShell } from '@/components/shared';
+import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 import { FormField } from '@/components/shared/FormField';
 import { FormAlert, SubmitButton } from '@/components/auth/AuthLayout';
 import { useAuth } from '@/contexts/auth';
@@ -41,11 +42,11 @@ export default function TeacherHome() {
     },
   });
 
+  const [picked, setPicked] = useState(() => localStorage.getItem(RADAR_CLASS_KEY));
   if (profile && !(isActive(profile) && profile.role === 'teacher')) return <Redirect to={homePathFor(profile)} replace />;
 
   const list = classes.data ?? [];
   const showForm = creating || (classes.isSuccess && list.length === 0);
-  const [picked, setPicked] = useState(() => localStorage.getItem(RADAR_CLASS_KEY));
   const radarClass = list.find((c) => c.id === picked)?.id ?? list[0]?.id ?? null;
   function pick(id: string) {
     setPicked(id);
@@ -83,7 +84,7 @@ export default function TeacherHome() {
             type="button"
             onClick={() => setCreating(true)}
             data-testid="button-new-class"
-            className="inline-flex h-12 items-center gap-2 rounded-xl border border-border px-5 font-semibold transition-colors hover:border-primary/60"
+            className={btn({ variant: 'outline', size: 'lg' })}
           >
             <Plus className="h-4 w-4" />
             صف جديد
@@ -92,13 +93,21 @@ export default function TeacherHome() {
         )}
       </section>
 
-      {showForm && <NewClassForm canCancel={list.length > 0} onCancel={() => setCreating(false)} />}
+      {classes.isError && <ErrorState className="mt-8" onRetry={() => void classes.refetch()} />}
+      {showForm && (
+        <>
+          {list.length === 0 && (
+            <EmptyState className="mt-8" icon="🏫" title="ابدأ بإنشاء صفك الأول" hint="بعدها شارك كود الصف مع طلابك لينضموا، ثم أنشئ أول واجب أو نشاط صفي." data-testid="empty-classes" />
+          )}
+          <NewClassForm canCancel={list.length > 0} onCancel={() => setCreating(false)} />
+        </>
+      )}
 
       {radarClass && <ClassRadar key={radarClass} classId={radarClass} />}
 
+      {classes.isLoading && <LoadingBlock rows={2} className="mt-8 sm:grid-cols-2" height="h-32" />}
       {list.length > 0 && <h2 className="mt-12 font-display text-xl font-semibold">صفوفي</h2>}
       <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {classes.isLoading && [0, 1, 2].map((i) => <div key={i} className="h-32 animate-pulse rounded-2xl bg-card" />)}
         {list.map((c) => (
           <Link
             key={c.id}
@@ -160,7 +169,7 @@ function NewClassForm({ canCancel, onCancel }: { canCancel: boolean; onCancel: (
       <div className="mb-4 flex items-center justify-between">
         <h2 className="font-display text-lg font-semibold">صف جديد</h2>
         {canCancel && (
-          <button type="button" onClick={onCancel} data-testid="button-cancel-class" aria-label="إلغاء" className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground">
+          <button type="button" onClick={onCancel} data-testid="button-cancel-class" aria-label="إلغاء" className={btn({ variant: 'ghost', size: 'icon' })}>
             <X className="h-4 w-4" />
           </button>
         )}

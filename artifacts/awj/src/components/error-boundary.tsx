@@ -35,29 +35,36 @@ function toError(value: unknown): Error {
   }
 }
 
+/** A page chunk could not be downloaded (usually a new version was published): only a reload helps. */
+function isChunkError(error: Error) {
+  return /dynamically imported module|Importing a module script failed|Loading chunk/i.test(error.message);
+}
+
 function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
+  const reload = isChunkError(error);
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50 p-6">
-      <div className="max-w-lg w-full text-center">
-        <h1 className="text-xl font-semibold text-gray-900">
-          Something went wrong
+    <div dir="rtl" className="flex min-h-[100dvh] w-full items-center justify-center p-6">
+      <div className="w-full max-w-lg text-center">
+        <div className="text-5xl" aria-hidden>⚠️</div>
+        <h1 className="mt-4 font-display text-2xl font-bold">
+          {reload ? 'صدر تحديث جديد للمنصة' : 'حدث خطأ غير متوقع'}
         </h1>
-        <p className="mt-2 text-sm text-gray-600">
-          This part of the app hit an error. The rest of the app is still
-          running.
+        <p className="mt-2 text-muted-foreground">
+          {reload ? 'حدّث الصفحة لتحميل النسخة الجديدة.' : 'تعذّر عرض هذا الجزء. بياناتك محفوظة، جرّب مرة أخرى.'}
         </p>
         {/* Dev only: messages can carry API responses and other internals. */}
         {import.meta.env.DEV ? (
-          <pre className="mt-4 overflow-x-auto rounded bg-gray-100 p-3 text-left text-xs text-gray-800">
+          <pre dir="ltr" className="mt-4 overflow-x-auto rounded-xl bg-card p-3 text-left text-xs text-muted-foreground">
             {error.message || String(error)}
           </pre>
         ) : null}
         <button
           type="button"
-          onClick={resetError}
-          className="mt-4 rounded bg-gray-900 px-4 py-2 text-sm text-white hover:bg-gray-700"
+          onClick={reload ? () => window.location.reload() : resetError}
+          data-testid="button-error-retry"
+          className="mt-6 inline-flex h-11 items-center justify-center rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
         >
-          Try again
+          {reload ? 'تحديث الصفحة' : 'إعادة المحاولة'}
         </button>
       </div>
     </div>
