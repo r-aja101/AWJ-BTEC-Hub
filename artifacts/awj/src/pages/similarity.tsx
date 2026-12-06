@@ -71,10 +71,21 @@ export default function SimilarityPage() {
         <LoadingBlock className="mt-8" height="h-96" />
       ) : list.isError ? (
         <ErrorState className="mt-8" onRetry={() => void list.refetch()} />
+      ) : list.data?.failed_count > 0 && pairs.length === 0 ? (
+        <EmptyState className="mt-8" icon="⚠️" title="تعذّر الفحص" hint="أعد الفحص من صفحة الواجب." data-testid="empty-similarity-failed" />
+      ) : list.data?.pending_count > 0 && pairs.length === 0 ? (
+        <EmptyState className="mt-8" icon="⏳" title="جارٍ فحص التسليمات" hint="ستظهر النتائج بعد اكتمال الفحص." data-testid="empty-similarity-pending" />
       ) : pairs.length === 0 ? (
         <EmptyState className="mt-8" icon="✅" title="لا يوجد تشابه بين التسليمات." hint="تُقارن كل نسخة جديدة تلقائياً مع تسليمات زملائه." data-testid="empty-similarity" />
       ) : (
         <div className="mt-8 grid gap-6 lg:grid-cols-[18rem_1fr]">
+          {(list.data.failed_count > 0 || list.data.pending_count > 0) && (
+            <p role="status" className="rounded-xl border border-status-yellow-border bg-status-yellow-soft p-3 text-sm text-status-yellow lg:col-span-2">
+              {list.data.failed_count > 0
+                ? `تعذّر الفحص في ${list.data.failed_count} تسليمات.`
+                : `جارٍ فحص ${list.data.pending_count} تسليمات.`}
+            </p>
+          )}
           <ul className="flex flex-col gap-2" data-testid="list-pairs">
             {pairs.map((p) => (
               <li key={p.id}>
