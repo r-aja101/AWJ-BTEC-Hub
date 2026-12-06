@@ -98,6 +98,21 @@ export function RadarView({ radar, recent, now, onAction }: { radar: Radar; rece
           <aside className="flex flex-col gap-5">
             <section className="rounded-2xl border border-card-border bg-card p-4 sm:p-5">
               <h2 className="font-display font-semibold">الواجبات الحالية</h2>
+              {(radar.activities ?? []).map((x) => {
+                const line = (
+                  <>
+                    <span className="font-semibold">⚡ {x.today ? 'نشاط اليوم' : 'نشاط'}: سلّم <span className="num">{x.submitted}</span> من <span className="num">{x.total}</span></span>
+                    <span dir="auto" className="block truncate text-xs text-muted-foreground">{x.title}</span>
+                  </>
+                );
+                return onAction ? (
+                  <Link key={x.id} href={`/t/activities/${x.id}`} data-testid={`radar-activity-${x.id}`} className="mt-3 block rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-sm transition-colors hover:border-primary/60">
+                    {line}
+                  </Link>
+                ) : (
+                  <div key={x.id} data-testid={`radar-activity-${x.id}`} className="mt-3 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-sm">{line}</div>
+                );
+              })}
               <ul className="mt-4 flex flex-col gap-5">
                 {assignments.map((a) => (
                   <li key={a.id} data-testid={`radar-assignment-${a.id}`}>

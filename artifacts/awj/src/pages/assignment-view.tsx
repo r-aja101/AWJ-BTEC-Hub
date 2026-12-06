@@ -31,6 +31,7 @@ export default function AssignmentPage() {
   if (profile && !(isActive(profile) && profile.role === as)) return <Redirect to={homePathFor(profile)} replace />;
   const home = '/t';
   if (q.isSuccess && !q.data) return <Redirect to={home} replace />;
+  if (q.data?.kind === 'activity') return <Redirect to={`/t/activities/${id}`} replace />;
   if (q.data?.status === 'draft') return <Redirect to={`/t/assignments/${id}/edit`} replace />;
   const a = q.data;
 

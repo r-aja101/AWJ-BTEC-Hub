@@ -46,6 +46,10 @@ export interface AssignmentRow {
   file_name: string | null;
   published_at: string | null;
   created_at: string;
+  /** 'activity' = quick class activity (migration 013): one hidden task, no criteria, no grading. */
+  kind: 'official' | 'activity';
+  description: string | null;
+  qr_token: string;
 }
 export interface AssignmentFull extends AssignmentRow {
   tasks: TaskRow[];

@@ -64,6 +64,7 @@ export default function GradePage() {
 
   if (profile && !(isActive(profile) && profile.role === 'teacher')) return <Redirect to={homePathFor(profile)} replace />;
   if (assignment.isSuccess && !assignment.data) return <Redirect to="/t" replace />;
+  if (assignment.data?.kind === 'activity') return <Redirect to={`/t/activities/${id}`} replace />;
 
   const a = assignment.data;
   const items = overview.data ?? [];

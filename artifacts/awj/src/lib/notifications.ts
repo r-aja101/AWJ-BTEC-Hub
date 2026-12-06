@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 
-export type NotificationKind = 'reminder' | 'question' | 'extension' | 'feedback';
+export type NotificationKind = 'reminder' | 'question' | 'extension' | 'feedback' | 'activity_comment';
 
 export interface AppNotification {
   id: string;

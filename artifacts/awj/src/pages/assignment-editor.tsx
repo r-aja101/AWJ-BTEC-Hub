@@ -84,6 +84,7 @@ export default function AssignmentEditor() {
 
   if (profile && !(isActive(profile) && profile.role === 'teacher')) return <Redirect to={homePathFor(profile)} replace />;
   if (editingId && existing.isSuccess && !existing.data) return <Redirect to="/t" replace />;
+  if (existing.data?.kind === 'activity') return <Redirect to={`/t/activities/${editingId}`} replace />;
 
   const ready = classes.isSuccess && (!editingId || (existing.isSuccess && submissionCount.isSuccess));
   if (!ready || !profile) {

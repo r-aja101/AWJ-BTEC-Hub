@@ -70,6 +70,8 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<QrSubmitResult | null>(null);
+  const [note, setNote] = useState('');
+  const isActivity = info.kind === 'activity';
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const removed = useRef(new Set<string>());
@@ -139,7 +141,7 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
     setError(null);
     try {
       const ready = photos.filter((p) => p.status === 'done');
-      setDone(await submitByQr(token, task, ready.map((p) => ({ path: p.path!, sha256: p.sha! }))));
+      setDone(await submitByQr(token, task, ready.map((p) => ({ path: p.path!, sha256: p.sha! })), isActivity ? note : undefined));
     } catch (e) {
       setError(qrErrorMessage(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? '')));
     } finally {
@@ -152,10 +154,10 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
       <div className="my-auto py-12 text-center animate-rise" data-testid="qr-success">
         <CheckCircle2 className="mx-auto h-16 w-16 text-status-green" />
         <p className="mt-4 font-display text-2xl font-bold">✅ وصل للأستاذ — النسخة <span className="num">{done.version}</span></p>
-        <p className="mt-2 text-muted-foreground">Task {done.task_letter}{current?.title ? ` · ${current.title}` : ''}</p>
+        {!isActivity && <p className="mt-2 text-muted-foreground">Task {done.task_letter}{current?.title ? ` · ${current.title}` : ''}</p>}
         {done.is_late && <p className="mt-2 text-sm text-status-yellow">سُلّم متأخراً</p>}
         <Link href={`/s/assignments/${info.assignment_id}`} data-testid="link-open-assignment" className="mt-8 inline-block text-sm text-primary hover:underline">
-          افتح الواجب
+          {isActivity ? 'افتح النشاط' : 'افتح الواجب'}
         </Link>
       </div>
     );
@@ -178,8 +180,10 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
         )}
       </div>
 
-      {/* task choice: preselected by a task QR, big letters for an assignment QR */}
-      {info.task_id ? (
+      {info.description && <p dir="auto" className="mt-3 text-sm text-foreground/80">{info.description}</p>}
+
+      {/* task choice: preselected by a task QR, big letters for an assignment QR; none for a class activity */}
+      {isActivity ? null : info.task_id ? (
         <div className="mt-5 rounded-2xl border border-primary/50 bg-primary/10 px-4 py-3 font-display text-lg font-semibold" data-testid="text-qr-task">
           Task {current?.letter}{current?.title ? <span dir="auto" className="font-normal text-muted-foreground"> · {current.title}</span> : null}
         </div>
@@ -256,7 +260,18 @@ function Flow({ token, info }: { token: string; info: QrInfo }) {
               </button>
             )}
           </div>
-          {current && current.files > 0 && (
+          {isActivity && (
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={500}
+              rows={2}
+              placeholder="تعليق (اختياري)"
+              data-testid="input-qr-note"
+              className="mt-4 w-full rounded-2xl border border-input bg-card px-4 py-3 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/25"
+            />
+          )}
+          {!isActivity && current && current.files > 0 && (
             <p className="mt-3 text-xs text-muted-foreground">تحل محل صور Task {current.letter} السابقة، وتبقى ملفات المهام الأخرى كما هي.</p>
           )}
           {error && <p className="mt-3 rounded-xl border border-status-red-border bg-status-red-soft px-3 py-2 text-sm" data-testid="qr-submit-error">{error}</p>}

@@ -13,6 +13,7 @@ interface PrintData {
   id: string;
   title: string;
   status: string;
+  kind: 'official' | 'activity';
   qr_token: string;
   classes: { name: string } | null;
   tasks: { id: string; letter: string; title: string | null; qr_token: string }[];
@@ -36,7 +37,7 @@ export default function QrPrint() {
     queryFn: async () => {
       const { data, error } = await supabase!
         .from('assignments')
-        .select('id,title,status,qr_token,classes(name),tasks(id,letter,title,qr_token)')
+        .select('id,title,status,kind,qr_token,classes(name),tasks(id,letter,title,qr_token)')
         .eq('id', id)
         .maybeSingle();
       if (error) throw error;
@@ -52,18 +53,19 @@ export default function QrPrint() {
 
   const sheets: Sheet[] = !a
     ? []
-    : mode === 'task'
+    : mode === 'task' && a.kind !== 'activity'
       ? a.tasks.map((t) => ({ key: t.id, token: t.qr_token, task: `Task ${t.letter}${t.title ? ` · ${t.title}` : ''}` }))
       : [{ key: a.id, token: a.qr_token, task: null }];
 
   return (
     <main className="qr-print min-h-[100dvh] w-full">
       <div className="no-print mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-5 py-6">
-        <Link href={`/t/assignments/${id}`} data-testid="link-back" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <Link href={a?.kind === 'activity' ? `/t/activities/${id}` : `/t/assignments/${id}`} data-testid="link-back" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowRight className="h-4 w-4" />
-          صفحة الواجب
+          {a?.kind === 'activity' ? 'صفحة النشاط' : 'صفحة الواجب'}
         </Link>
         <div className="flex flex-wrap items-center gap-2">
+          {a?.kind !== 'activity' && (
           <div className="inline-flex rounded-xl border border-border p-1" role="radiogroup" aria-label="نوع الرمز">
             {(['assignment', 'task'] as const).map((m) => (
               <button
@@ -79,6 +81,7 @@ export default function QrPrint() {
               </button>
             ))}
           </div>
+          )}
           <button
             type="button"
             onClick={() => window.print()}

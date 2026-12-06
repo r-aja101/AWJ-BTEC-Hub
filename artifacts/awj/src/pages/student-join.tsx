@@ -46,11 +46,11 @@ export default function StudentJoin() {
     queryFn: async () => {
       const { data, error: e } = await supabase!
         .from('assignments')
-        .select('id,title,due_at,status,allow_late,classes(name)')
+        .select('id,title,due_at,status,allow_late,kind,classes(name)')
         .eq('status', 'published')
         .order('due_at', { ascending: true });
       if (e) throw e;
-      return (data ?? []) as unknown as { id: string; title: string; due_at: string; status: 'published'; allow_late: boolean; classes: { name: string } | null }[];
+      return (data ?? []) as unknown as { id: string; title: string; due_at: string; status: 'published'; allow_late: boolean; kind: 'official' | 'activity'; classes: { name: string } | null }[];
     },
   });
 

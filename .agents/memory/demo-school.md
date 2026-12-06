@@ -10,3 +10,4 @@ description: How the judges' demo school is built/reset and the rules future mil
 - Seeded demo grades must cover U/P/M/D and include at least one "مطلوب تعديل" for يزن, because judges view results as يزن.
 - Vault service key may be read ONLY inside `reset_demo()`; no other function (especially anon/authenticated-executable) may reference `vault.*`. **Why:** user approved Vault on that condition. **How to apply:** put any new Vault use inside `reset_demo()` itself; `tests/qr.security.mjs` scans `pg_proc` and fails otherwise.
 - Demo QR tokens are fixed strings set in `reset_demo()`. **Why:** printed QR sheets shown to judges must keep working after the daily reset.
+- Demo QR tokens are fixed (demo-food*, demo-event*, demo-today) so printed/projected codes survive the daily reset; يزن is deliberately left without a demo-today submission so judges can submit live.

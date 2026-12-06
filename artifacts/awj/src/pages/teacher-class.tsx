@@ -3,6 +3,8 @@ import { Link, Redirect, useParams } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Minus, Plus, Shuffle } from 'lucide-react';
 import { AssignmentCard } from '@/components/assignment/AssignmentCard';
+import { NewWorkButton } from '@/components/activity/NewWorkDialog';
+import type { WorkKind } from '@/lib/activities';
 import type { AssignmentStatus } from '@/lib/assignments';
 import { AppHeader, PageShell } from '@/components/shared';
 import { CodeShareCard } from '@/components/shared/CodeShareCard';
@@ -54,11 +56,11 @@ export default function TeacherClass() {
     queryFn: async () => {
       const { data, error } = await supabase!
         .from('assignments')
-        .select('id,title,due_at,status')
+        .select('id,title,due_at,status,kind')
         .eq('class_id', id)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return data as { id: string; title: string; due_at: string | null; status: AssignmentStatus }[];
+      return data as { id: string; title: string; due_at: string | null; status: AssignmentStatus; kind: WorkKind }[];
     },
   });
   const invalidate = () => {
@@ -147,14 +149,7 @@ export default function TeacherClass() {
       <section className="mt-10 animate-rise" style={{ animationDelay: '90ms' }}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl font-semibold">الواجبات</h2>
-          <Link
-            href={`/t/assignments/new?class=${id}`}
-            data-testid="link-new-assignment"
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-          >
-            <Plus className="h-4 w-4" />
-            واجب جديد
-          </Link>
+          {cls && <NewWorkButton classes={[{ id: cls.id, name: cls.name }]} classId={cls.id} size="md" />}
         </div>
         {assignments.isLoading ? (
           <div className="h-20 animate-pulse rounded-2xl bg-card" />
@@ -169,8 +164,8 @@ export default function TeacherClass() {
                 key={a.id}
                 a={a}
                 as="teacher"
-                href={a.status === 'draft' ? `/t/assignments/${a.id}/edit` : `/t/assignments/${a.id}`}
-                editHref={a.status === 'published' ? `/t/assignments/${a.id}/edit` : undefined}
+                href={a.kind === 'activity' ? `/t/activities/${a.id}` : a.status === 'draft' ? `/t/assignments/${a.id}/edit` : `/t/assignments/${a.id}`}
+                editHref={a.status === 'published' && a.kind !== 'activity' ? `/t/assignments/${a.id}/edit` : undefined}
               />
             ))}
           </div>

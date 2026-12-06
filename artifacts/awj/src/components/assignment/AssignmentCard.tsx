@@ -10,6 +10,7 @@ export interface AssignmentCardData {
   due_at: string | null;
   status: AssignmentStatus;
   subtitle?: string | null;
+  kind?: 'official' | 'activity';
 }
 
 /**
@@ -38,6 +39,9 @@ export function AssignmentCard({
       <Link href={href} data-testid={`link-assignment-${a.id}`} className="min-w-0 flex-1 after:absolute after:inset-0 after:rounded-2xl">
         <div className="flex flex-wrap items-center gap-2">
           <span dir="auto" className="truncate font-display font-semibold">{a.title}</span>
+          {a.kind === 'activity' && (
+            <span data-testid={`badge-activity-${a.id}`} className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs text-primary">⚡ نشاط صفي</span>
+          )}
           {as === 'teacher' && a.status === 'draft' && (
             <span data-testid={`badge-draft-${a.id}`} className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">مسودة</span>
           )}

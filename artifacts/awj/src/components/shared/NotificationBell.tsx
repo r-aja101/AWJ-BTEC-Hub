@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Award, Bell, CalendarClock, HelpCircle } from 'lucide-react';
+import { Award, Bell, CalendarClock, HelpCircle, MessageCircle } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { supabase } from '@/lib/supabase';
 import { formatDue } from '@/lib/assignments';
@@ -66,7 +66,7 @@ export function NotificationBell({ userId }: { userId: string }) {
                   className={cn('flex w-full gap-3 border-b border-border/60 px-4 py-3 text-start text-sm last:border-b-0 hover:bg-background/40', n.read_at === 'pending' || !n.read_at ? 'bg-primary/5' : '')}
                 >
                   <span className="mt-0.5 shrink-0 text-primary">
-                    {n.kind === 'question' ? <HelpCircle className="h-4 w-4" /> : n.kind === 'extension' ? <CalendarClock className="h-4 w-4" /> : n.kind === 'feedback' ? <Award className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+                    {n.kind === 'question' ? <HelpCircle className="h-4 w-4" /> : n.kind === 'extension' ? <CalendarClock className="h-4 w-4" /> : n.kind === 'feedback' ? <Award className="h-4 w-4" /> : n.kind === 'activity_comment' ? <MessageCircle className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{notificationTitle(n)}</span>
@@ -86,6 +86,7 @@ export function NotificationBell({ userId }: { userId: string }) {
 function notificationTitle(n: AppNotification) {
   const t = n.assignments?.title ?? 'واجب';
   if (n.kind === 'question') return `سؤال من أستاذك عن «${t}»`;
+  if (n.kind === 'activity_comment') return `تعليق أستاذك على «${t}»`;
   if (n.kind === 'feedback') return n.body ? `ملاحظة جديدة على «${t}»` : `وصلك تقييم «${t}»`;
   if (n.kind === 'extension') return `مُدّد موعد «${t}» إلى ${n.due_at ? formatDue(n.due_at) : ''}`;
   return `تذكير بواجب «${t}»`;

@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ClassRadar } from '@/components/radar/ClassRadar';
 import { Link, Redirect, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, FilePlus2, Plus, Users, X } from 'lucide-react';
+import { ChevronLeft, Plus, Users, X } from 'lucide-react';
+import { NewWorkButton } from '@/components/activity/NewWorkDialog';
 import { AppHeader, PageShell } from '@/components/shared';
 import { FormField } from '@/components/shared/FormField';
 import { FormAlert, SubmitButton } from '@/components/auth/AuthLayout';
@@ -77,16 +78,7 @@ export default function TeacherHome() {
         </div>
         {!showForm && (
           <div className="flex flex-wrap gap-2">
-          {list.length > 0 && (
-            <Link
-              href="/t/assignments/new"
-              data-testid="link-new-assignment"
-              className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-5 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-            >
-              <FilePlus2 className="h-4 w-4" />
-              واجب جديد
-            </Link>
-          )}
+          {list.length > 0 && <NewWorkButton classes={list} classId={radarClass} />}
           <button
             type="button"
             onClick={() => setCreating(true)}

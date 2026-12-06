@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { SubmittedFiles } from '@/components/submission/SubmittedFiles';
 import { MyResultCard } from '@/components/grading/MyResultCard';
+import { StudentActivity } from '@/components/activity/StudentActivity';
 import { fetchMyResults, RESULT_LABEL, RESULT_TONE } from '@/lib/grading';
 import { UploadZone } from '@/components/submission/UploadZone';
 import { useUploads } from '@/components/submission/useUploads';
@@ -100,7 +101,9 @@ export default function StudentAssignment() {
             <div className="mt-3 h-9 w-64 animate-pulse rounded-lg bg-card" />
           )}
         </div>
-        {ready ? (
+        {ready && a.kind === 'activity' ? (
+          <StudentActivity a={extension.data ? { ...a, due_at: extension.data } : a} submissions={subs.data} />
+        ) : ready ? (
           <Workspace
             key={a.id}
             a={extension.data ? { ...a, due_at: extension.data } : a}

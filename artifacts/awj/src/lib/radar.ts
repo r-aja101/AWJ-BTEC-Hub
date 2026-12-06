@@ -34,10 +34,22 @@ export interface RadarAssignment {
   waiting_grade: number;
 }
 
+/** Class activity: only a "سلّم X من Y" line, never colours (migration 013). */
+export interface RadarActivity {
+  id: string;
+  title: string;
+  due_at: string;
+  today: boolean;
+  total: number;
+  submitted: number;
+}
+
 export interface Radar {
   now: string;
   rows: RadarRow[];
   assignments: RadarAssignment[];
+  /** Missing in landing snapshots taken before migration 013. */
+  activities?: RadarActivity[];
 }
 
 export interface RecentSubmission {

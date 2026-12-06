@@ -4,6 +4,9 @@ import { supabase } from '@/lib/supabase';
 export interface QrInfo {
   assignment_id: string;
   title: string;
+  /** 'activity' = class activity: one hidden task, optional note. */
+  kind: 'official' | 'activity';
+  description: string | null;
   class_name: string;
   mode: 'individual' | 'group';
   group_name: string | null;
@@ -36,8 +39,8 @@ export async function qrOpen(token: string): Promise<QrInfo> {
   return data as QrInfo;
 }
 
-export async function submitByQr(token: string, task: string, files: { path: string; sha256: string }[]): Promise<QrSubmitResult> {
-  const { data, error } = await supabase!.rpc('submit_by_qr', { p_token: token, p_task: task, p_files: files });
+export async function submitByQr(token: string, task: string, files: { path: string; sha256: string }[], note?: string): Promise<QrSubmitResult> {
+  const { data, error } = await supabase!.rpc('submit_by_qr', { p_token: token, p_task: task, p_files: files, p_note: note?.trim() || null });
   if (error) throw error;
   return data as QrSubmitResult;
 }
@@ -50,6 +53,7 @@ export function qrErrorMessage(message: string): string {
   if (message.includes('AWJ_DEADLINE_PASSED')) return 'انتهى موعد التسليم.';
   if (message.includes('AWJ_TOO_MANY_FILES')) return 'عدد الصور كبير، احذف بعضها.';
   if (message.includes('AWJ_INVALID_FILE') || message.includes('AWJ_FILE_TOO_LARGE')) return 'تعذّر قبول الصورة، صوّرها مرة أخرى.';
+  if (message.includes('AWJ_INVALID_NOTE')) return 'التعليق طويل، اختصره.';
   if (message.includes('AWJ_INVALID_TASK')) return 'المهمة غير صحيحة، امسح الرمز مرة أخرى.';
   return 'تعذّر التسليم، تأكد من الإنترنت وحاول مرة أخرى.';
 }

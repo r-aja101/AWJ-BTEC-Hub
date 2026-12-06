@@ -174,6 +174,10 @@ export interface Submission {
   answers: SubmissionAnswer[];
   files: SubmissionFile[];
   source?: 'web' | 'qr';
+  /** Student's short comment (scan & submit). */
+  note?: string | null;
+  /** Class activities only: the teacher's quick reaction. */
+  review?: { ok: boolean; comment: string | null; updated_at: string } | null;
 }
 
 export async function fetchSubmissions(assignmentId: string): Promise<Submission[]> {
