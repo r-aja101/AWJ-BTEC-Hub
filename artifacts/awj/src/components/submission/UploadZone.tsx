@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { AlertCircle, Camera, CheckCircle2, FileText, Paperclip, X } from 'lucide-react';
-import { ACCEPT, formatSize } from '@/lib/submissions';
+import { ACCEPT, formatSize, similarityWordCount } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import type { UploadItem } from './useUploads';
 import { btn } from '@/components/shared/kit';
@@ -128,6 +128,9 @@ export function UploadZone({
                 </div>
               )}
               {it.status === 'error' && <p className="mt-1 text-xs text-status-red">{it.error}</p>}
+              {!it.reused && it.textCheckStatus === 'ready' && (it.kind === 'pdf' || it.kind === 'word') && similarityWordCount(it.text) < 50 && (
+                <p className="mt-1 text-xs text-amber-600">النص غير كافٍ للفحص</p>
+              )}
             </li>
           ))}
         </ul>

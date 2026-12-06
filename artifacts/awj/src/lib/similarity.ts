@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import { fetchSubmissions, type FileKind } from '@/lib/submissions';
+import { fetchSubmissions, similarityWords, type FileKind } from '@/lib/submissions';
 
 // ---------------------------------------------------------------- dHash (computed while uploading)
 
@@ -191,18 +191,8 @@ export interface SubmissionSimilarityFile {
 
 /** Browser-side FNV-1a hashes of normalized three-word shingles (same as sim_hash in SQL). */
 export function textShingleHashes(text: string | null | undefined): number[] {
-  if (!text) return [];
-  const normalized = text
-    .slice(0, 20_000)
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
-  if (!normalized) return [];
-  const words = normalized.split(/\s+/);
+  const words = similarityWords(text);
+  if (words.length < 50) return [];
   const hashes = new Set<number>();
   const encoder = new TextEncoder();
   for (let i = 0; i + 2 < words.length; i++) {

@@ -93,7 +93,7 @@ function failureMessage(error: unknown) {
   const code = value?.message || value?.code || '';
   if (code === 'AWJ_FORBIDDEN') return 'لا تملك صلاحية الوصول إلى أحد ملفات التسليم المحددة.';
   if (code === 'AWJ_INVALID_FILE' || code === 'AWJ_INVALID_FINGERPRINT') return 'أحد الملفين غير صالح للفحص.';
-  if (code === 'AWJ_TEXT_UNAVAILABLE') return 'تعذّر استخراج نص كافٍ من أحد الملفين.';
+  if (code === 'AWJ_TEXT_UNAVAILABLE') return 'النص غير كافٍ للفحص.';
   if (code === 'AWJ_IMAGE_UNAVAILABLE') return 'تعذّر إنشاء بصمة صورة صالحة لأحد الملفين.';
   return value?.message || 'حدث خطأ غير معروف.';
 }
@@ -167,7 +167,9 @@ export function FileComparisonTool() {
       }
       const checked = data as ComparisonResult | null;
       if (!checked?.checked) {
-        const reason = checked?.reason || 'تعذّر إكمال الفحص.';
+        const reason = checked?.error === 'AWJ_TEXT_UNAVAILABLE'
+          ? 'النص غير كافٍ للفحص.'
+          : checked?.reason || 'تعذّر إكمال الفحص.';
         console.error('[AWJ] file comparison incomplete', { code: checked?.error, message: reason });
         setFailure(`تعذّر الفحص: ${reason}`);
         return;

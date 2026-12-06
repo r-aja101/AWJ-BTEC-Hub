@@ -232,12 +232,15 @@ function Workspace({
     setReport(null);
     setPrecheckUnavailable(false);
     try {
+        const fingerprints = await uploads.similarityData(done);
+        const fingerprintsByPath = new Map(fingerprints.map((file) => [file.path, file]));
         const files = done.flatMap((x) => {
+          const fingerprint = fingerprintsByPath.get(x.path!);
           const file = {
             path: x.path!,
             file_name: x.name.slice(0, 200),
-            extracted_text: x.text ?? null,
-            unreadable: x.unreadable,
+            extracted_text: fingerprint?.extracted_text ?? x.text ?? null,
+            unreadable: fingerprint?.unreadable ?? x.unreadable,
           };
           return uploadMode === 'all-tasks'
             ? a.tasks.map((task, index) => ({ ...file, task_id: task.id, shared_reference: index > 0 }))
@@ -275,11 +278,18 @@ function Workspace({
     }
     setBusy(true);
     try {
+      const similarityFiles = await uploads.similarityData(done);
+      const fingerprintsByPath = new Map(similarityFiles.map((file) => [file.path, file]));
       const { data, error } = await supabase!.rpc('submit_assignment', {
         p_assignment: a.id,
         p_files: done.map((x) => ({
           task_id: uploadMode === 'all-tasks' ? a.tasks[0].id : x.taskId,
-          path: x.path, file_name: x.name.slice(0, 200), sha256: x.sha, extracted_text: x.text ?? null, unreadable: x.unreadable ?? null, dhash: x.dhash ?? null,
+          path: x.path,
+          file_name: x.name.slice(0, 200),
+          sha256: x.sha,
+          extracted_text: fingerprintsByPath.get(x.path!)?.extracted_text ?? x.text ?? null,
+          unreadable: fingerprintsByPath.get(x.path!)?.unreadable ?? x.unreadable ?? null,
+          dhash: x.dhash ?? null,
         })),
         p_answers: answerList(),
         p_confirmed: confirmed,
@@ -301,6 +311,7 @@ function Workspace({
       }
       const submissionId = (data as { id: string }).id;
       const version = (data as { version: number }).version;
+      uploads.clearSimilarityData(done);
       void processSubmissionSimilarityFast(submissionId)
         .catch((cause) => {
           console.warn('[AWJ] fast similarity pass failed; continuing with file fingerprints', {
@@ -310,8 +321,7 @@ function Workspace({
           return false;
         })
         .then(async () => {
-          const files = await uploads.similarityData(done);
-          await processSubmissionSimilarity(submissionId, files);
+          await processSubmissionSimilarity(submissionId, similarityFiles);
         })
         .catch(async (cause) => {
           console.error('[AWJ] deferred similarity processing failed; submission is safe', {

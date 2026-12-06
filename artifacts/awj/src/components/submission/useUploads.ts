@@ -33,6 +33,7 @@ export interface UploadItem {
   dhash?: string | null;
   /** PDF/Word the browser could not open ("هذا الملف لا يُفتح"); undefined for reused files (the DB knows). */
   unreadable?: boolean;
+  textCheckStatus?: 'pending' | 'ready';
   /** Already part of an earlier version (kept when submitting a new version). */
   reused: boolean;
 }
@@ -83,6 +84,7 @@ export function useUploads(userId: string, assignmentId: string) {
           sha,
           text: null,
           unreadable: type.kind === 'pdf' || type.kind === 'word' ? false : undefined,
+          textCheckStatus: type.kind === 'pdf' || type.kind === 'word' ? 'pending' : undefined,
           dhash,
         });
         if (type.kind === 'pdf' || type.kind === 'word') {
@@ -90,7 +92,7 @@ export function useUploads(userId: string, assignmentId: string) {
             .then((read) => {
               const text = read.text?.slice(0, 20_000) ?? null;
               const shingles = textShingleHashes(text);
-              if (!removed.current.has(key)) update(key, { text, shingles, unreadable: read.unreadable });
+              if (!removed.current.has(key)) update(key, { text, shingles, unreadable: read.unreadable, textCheckStatus: 'ready' });
               return { text, shingles, unreadable: read.unreadable };
             })
             .catch((error) => {
@@ -98,6 +100,7 @@ export function useUploads(userId: string, assignmentId: string) {
                 kind: type.kind,
                 message: error instanceof Error ? error.message : String(error),
               });
+              if (!removed.current.has(key)) update(key, { text: null, shingles: [], unreadable: true, textCheckStatus: 'ready' });
               return { text: null, shingles: [], unreadable: true };
             });
           fingerprints.current.set(key, pending);
@@ -154,7 +157,6 @@ export function useUploads(userId: string, assignmentId: string) {
       const result = fingerprint
         ? await fingerprint
         : { text: item.text ?? null, shingles: item.shingles ?? [], unreadable: item.unreadable ?? false };
-      fingerprints.current.delete(item.key);
       return {
         path: item.path!,
         dhash: item.dhash ?? null,
@@ -165,8 +167,13 @@ export function useUploads(userId: string, assignmentId: string) {
     }));
   }, []);
 
+  const clearSimilarityData = useCallback((files: UploadItem[]) => {
+    for (const item of files) fingerprints.current.delete(item.key);
+  }, []);
+
   /** Start a new version from the files of an earlier one. */
   const reset = useCallback((files: SubmissionFile[] = []) => {
+    fingerprints.current.clear();
     setItems(
       files.map((f) => ({
         key: `u${++seq}`,
@@ -185,5 +192,5 @@ export function useUploads(userId: string, assignmentId: string) {
     );
   }, []);
 
-  return { items, add, remove, reset, similarityData };
+  return { items, add, remove, reset, similarityData, clearSimilarityData };
 }

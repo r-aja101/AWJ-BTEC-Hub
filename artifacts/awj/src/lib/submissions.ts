@@ -33,6 +33,21 @@ const ALLOWED_MIMES = new Set(Object.values(BY_EXT).map((x) => x.mime));
 
 const extOf = (name: string) => (name.includes('.') ? name.split('.').pop()!.toLowerCase() : '');
 
+export function similarityWords(text: string | null | undefined): string[] {
+  const normalized = (text ?? '')
+    .slice(0, MAX_TEXT_CHARS)
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  return normalized ? normalized.split(/\s+/) : [];
+}
+
+export const similarityWordCount = (text: string | null | undefined) => similarityWords(text).length;
+
 /** Kind + the MIME type we upload with (phones sometimes report an empty or odd type). */
 export function classify(file: File): { mime: string; kind: FileKind } | null {
   const type = file.type.toLowerCase();
@@ -82,6 +97,43 @@ export async function extractText(file: Blob, kind: FileKind, name: string): Pro
   return (await readText(file, kind, name)).text;
 }
 
+async function extractDocxText(file: Blob): Promise<string> {
+  let mammothMessage = '';
+  try {
+    const mammoth = await import('mammoth');
+    const result = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    if (result.value.trim()) return result.value;
+  } catch (error) {
+    mammothMessage = error instanceof Error ? error.message : String(error);
+  }
+
+  const JSZip = (await import('jszip')).default;
+  const zip = await JSZip.loadAsync(file);
+  const document = zip.file('word/document.xml');
+  if (!document) throw new Error(mammothMessage || 'DOCX document.xml is missing');
+  const xml = await document.async('string');
+  if (mammothMessage) {
+    console.warn('[AWJ] mammoth extraction failed; used DOCX XML fallback', { message: mammothMessage });
+  } else {
+    console.warn('[AWJ] mammoth returned empty text; used DOCX XML fallback');
+  }
+  return xml
+    .replace(/<w:(?:tab|br|cr)\b[^>]*\/?>/g, ' ')
+    .replace(/<\/w:p\s*>/g, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, code: string) => {
+      if (code === 'amp') return '&';
+      if (code === 'lt') return '<';
+      if (code === 'gt') return '>';
+      if (code === 'quot') return '"';
+      if (code === 'apos') return "'";
+      const point = code.toLowerCase().startsWith('#x')
+        ? Number.parseInt(code.slice(2), 16)
+        : Number.parseInt(code.slice(1), 10);
+      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : ' ';
+    });
+}
+
 /**
  * Text of a PDF / DOCX. `unreadable` = the file could not be opened at all (broken / not really a PDF or DOCX);
  * a PDF that opens but has no text (scanned) is fine.
@@ -102,9 +154,7 @@ export async function readText(file: Blob, kind: FileKind, name: string): Promis
       }
       void task.destroy();
     } else if (kind === 'word' && extOf(name) === 'docx') {
-      const mammoth = await import('mammoth');
-      const r = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-      text = r.value;
+      text = await extractDocxText(file);
     } else {
       return { text: null, unreadable: false };
     }
