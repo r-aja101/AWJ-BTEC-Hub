@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Bell, CalendarClock, Columns2, HelpCircle, Users } from 'lucide-react';
 import { BigStat, ProgressBar, STATUS_CLASSES, type StatusTone } from '@/components/shared';
 import { useRealtimeInserts } from '@/lib/notifications';
-import { fetchRadar, fetchRecent, reasonText, rowKey, type Radar, type RadarRow, type RecentSubmission } from '@/lib/radar';
+import { fetchRadar, fetchRecent, reasonText, rowKey, worstPerOwner, type Radar, type RadarRow, type RecentSubmission } from '@/lib/radar';
 import { formatShort } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import { RadarDialogs, type RadarAction } from './RadarDialogs';
@@ -47,19 +47,6 @@ export function ClassRadar({ classId }: { classId: string }) {
   );
 }
 
-/** Big numbers count each student (or group) once, with the worst colour they have. */
-function worstPerOwner(rows: RadarRow[]): Record<'red' | 'yellow' | 'green', number> {
-  const rank = { red: 3, yellow: 2, green: 1, none: 0 } as const;
-  const worst = new Map<string, RadarRow['color']>();
-  for (const r of rows) {
-    const k = r.owner_student ?? `g:${r.owner_group}`;
-    const prev = worst.get(k);
-    if (!prev || rank[r.color] > rank[prev]) worst.set(k, r.color);
-  }
-  const out = { red: 0, yellow: 0, green: 0 };
-  for (const c of worst.values()) if (c !== 'none') out[c]++;
-  return out;
-}
 
 /** The radar itself. Without `onAction` it is read-only (landing-page preview of the demo class). */
 export function RadarView({ radar, recent, now, onAction }: { radar: Radar; recent: RecentSubmission[]; now: number; onAction?: (a: RadarAction) => void }) {

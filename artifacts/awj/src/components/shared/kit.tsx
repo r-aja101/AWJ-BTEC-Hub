@@ -147,3 +147,23 @@ export function PageTitle({ title, subtitle, actions, className, testId = 'text-
     </div>
   );
 }
+
+/** Sidebar / drawer item: icon + label (+ counter). Active = clear purple tint. */
+export function navItemClass(active: boolean) {
+  return cn(
+    'flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors',
+    active ? 'bg-primary/20 text-foreground [&_svg]:text-primary' : 'text-muted-foreground hover:bg-white/5 hover:text-foreground',
+  );
+}
+
+const COUNT_TONES = { red: 'bg-status-red text-white', yellow: 'bg-status-yellow text-background', primary: 'bg-primary text-primary-foreground' } as const;
+
+/** Small counter pill next to a nav item. Hidden when zero. */
+export function NavCount({ value, tone = 'red', label }: { value: number | undefined; tone?: keyof typeof COUNT_TONES; label: string }) {
+  if (!value) return null;
+  return (
+    <span aria-label={`${value} ${label}`} className={cn('num ms-auto flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold', COUNT_TONES[tone])}>
+      {value > 99 ? '99+' : value}
+    </span>
+  );
+}

@@ -214,7 +214,7 @@ export default function StudentJoin() {
       </section>
 
       {list.length > 0 && (
-        <section className="mt-10 animate-rise" style={{ animationDelay: '120ms' }}>
+        <section id="my-classes" className="mt-10 scroll-mt-6 animate-rise" style={{ animationDelay: '120ms' }}>
           <h2 className="mb-3 font-display text-xl font-semibold">صفوفي</h2>
           <ul className="grid gap-2">
             {list.map((c) => (

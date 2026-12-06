@@ -8,9 +8,13 @@ import { formatDue } from '@/lib/assignments';
 import { fetchMyNotifications, useRealtimeInserts, type AppNotification } from '@/lib/notifications';
 import { formatShort } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
+import { NavCount, navItemClass } from './kit';
 
-/** Student bell: reminders, teacher questions and extensions, with the unread count. */
-export function NotificationBell({ userId }: { userId: string }) {
+/**
+ * Student bell: reminders, teacher questions and extensions, with the unread count.
+ * `variant="item"` renders it as a sidebar item (same list, same data).
+ */
+export function NotificationBell({ userId, variant = 'icon', onNavigate }: { userId: string; variant?: 'icon' | 'item'; onNavigate?: () => void }) {
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -34,6 +38,13 @@ export function NotificationBell({ userId }: { userId: string }) {
   return (
     <Popover open={open} onOpenChange={(o) => void onOpenChange(o)}>
       <PopoverTrigger asChild>
+        {variant === 'item' ? (
+          <button type="button" data-testid="nav-notifications" className={navItemClass(open)}>
+            <Bell className="h-[18px] w-[18px] shrink-0" />
+            التنبيهات
+            <NavCount value={unread} label="جديدة" />
+          </button>
+        ) : (
         <button
           type="button"
           data-testid="button-notifications"
@@ -47,8 +58,9 @@ export function NotificationBell({ userId }: { userId: string }) {
             </span>
           )}
         </button>
+        )}
       </PopoverTrigger>
-      <PopoverContent align="end" dir="rtl" className="w-[min(22rem,calc(100vw-2rem))] rounded-2xl border-card-border bg-card p-0">
+      <PopoverContent align={variant === 'item' ? 'start' : 'end'} side={variant === 'item' ? 'left' : 'bottom'} dir="rtl" className="w-[min(22rem,calc(100vw-2rem))] rounded-2xl border-card-border bg-card p-0">
         <div className="border-b border-border px-4 py-3 font-display font-semibold">التنبيهات</div>
         {items.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-muted-foreground">لا تنبيهات.</p>
@@ -60,6 +72,7 @@ export function NotificationBell({ userId }: { userId: string }) {
                   type="button"
                   onClick={() => {
                     setOpen(false);
+                    onNavigate?.();
                     navigate(`/s/assignments/${n.assignment_id}`);
                   }}
                   data-testid={`notification-${n.id}`}

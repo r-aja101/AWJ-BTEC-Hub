@@ -10,7 +10,7 @@ import NotFound from '@/pages/not-found';
 import Landing from '@/pages/landing';
 import Login from '@/pages/login';
 import Signup from '@/pages/signup';
-import { DemoBanner } from '@/components/shared/DemoBanner';
+import { AppShell } from '@/components/shared/AppSidebar';
 
 // Signed-in pages load on demand: guests (landing / login / signup) never download them.
 const WaitingHome = lazy(() => import('@/pages/waiting-home'));
@@ -118,8 +118,9 @@ function App() {
       <AuthProvider>
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-            <DemoBanner />
-            <Router />
+            <AppShell>
+              <Router />
+            </AppShell>
           </WouterRouter>
           <Toaster />
         </TooltipProvider>

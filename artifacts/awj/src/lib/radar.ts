@@ -141,3 +141,17 @@ export function radarErrorMessage(message: string | undefined): string {
       return 'تعذّر الإرسال، حاول مرة أخرى';
   }
 }
+
+/** Big numbers count each student (or group) once, with the worst colour they have. */
+export function worstPerOwner(rows: RadarRow[]): Record<'red' | 'yellow' | 'green', number> {
+  const rank = { red: 3, yellow: 2, green: 1, none: 0 } as const;
+  const worst = new Map<string, RadarRow['color']>();
+  for (const r of rows) {
+    const k = r.owner_student ?? `g:${r.owner_group}`;
+    const prev = worst.get(k);
+    if (!prev || rank[r.color] > rank[prev]) worst.set(k, r.color);
+  }
+  const out = { red: 0, yellow: 0, green: 0 };
+  for (const c of worst.values()) if (c !== 'none') out[c]++;
+  return out;
+}

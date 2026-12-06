@@ -6,11 +6,12 @@ import { AppHeader, PageShell } from '@/components/shared';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/lib/supabase';
-import { ROLE_LABELS, displayLoginId, type Profile, type UserRole } from '@/lib/auth';
+import { ROLE_LABELS, displayLoginId, type UserRole } from '@/lib/auth';
 import { cn } from '@/lib/utils';
+import { fetchSchoolMembers, isPendingMember, schoolMembersKey, type SchoolMember } from '@/lib/nav-data';
 import { EmptyState, ErrorState, LoadingBlock, btn } from '@/components/shared/kit';
 
-type Member = Pick<Profile, 'id' | 'role' | 'full_name' | 'username' | 'email' | 'approval' | 'disabled' | 'created_at'>;
+type Member = SchoolMember;
 type Action =
   | { kind: 'approve'; ids: string[]; role: 'student' | 'teacher' }
   | { kind: 'reject'; id: string }
@@ -40,18 +41,10 @@ export default function CoordinatorHome() {
   const [query, setQuery] = useState('');
 
   const members = useQuery({
-    queryKey: ['school-members', school?.id],
+    queryKey: schoolMembersKey(school?.id),
     enabled: !!school?.id,
     refetchInterval: 15_000,
-    queryFn: async () => {
-      const { data, error } = await supabase!
-        .from('profiles')
-        .select('id,role,full_name,username,email,approval,disabled,created_at')
-        .eq('school_id', school!.id)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return data as Member[];
-    },
+    queryFn: () => fetchSchoolMembers(school!.id),
   });
 
   const act = useMutation({
@@ -71,8 +64,8 @@ export default function CoordinatorHome() {
   });
 
   const all = members.data ?? [];
-  const pending = all.filter((m) => m.approval === 'pending' && m.role !== 'coordinator');
-  const others = all.filter((m) => !(m.approval === 'pending' && m.role !== 'coordinator'));
+  const pending = all.filter(isPendingMember);
+  const others = all.filter((m) => !isPendingMember(m));
   const q = query.trim().toLowerCase();
   const filtered = useMemo(
     () => (q ? others.filter((m) => m.full_name.toLowerCase().includes(q) || displayLoginId(m).toLowerCase().includes(q)) : others),
@@ -107,7 +100,7 @@ export default function CoordinatorHome() {
       <AppHeader />
 
       {/* Pending — top of the page */}
-      <section className="mt-10 animate-rise">
+      <section id="pending" className="mt-10 scroll-mt-6 animate-rise">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h1 className="font-display text-2xl font-bold">بانتظار الموافقة</h1>
@@ -208,7 +201,7 @@ export default function CoordinatorHome() {
       </section>
 
       {/* All users */}
-      <section className="mt-12 animate-rise" style={{ animationDelay: '120ms' }}>
+      <section id="users" className="mt-12 scroll-mt-6 animate-rise" style={{ animationDelay: '120ms' }}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl font-semibold">
             المستخدمون <span className="num text-base text-muted-foreground">({others.length})</span>

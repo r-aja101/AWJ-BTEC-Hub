@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation } from 'wouter';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Plus } from 'lucide-react';
@@ -14,7 +14,13 @@ interface ClassOption {
 }
 
 /** "+ جديد": one question — 📋 مهمة رسمية (the assignment editor) or ⚡ نشاط صفي (quick form). */
-export function NewWorkButton({ classes, classId, size = 'lg' }: { classes: ClassOption[]; classId: string | null; size?: 'lg' | 'md' }) {
+export function NewWorkButton({ classes, classId, size = 'lg', renderTrigger }: {
+  classes: ClassOption[];
+  classId: string | null;
+  size?: 'lg' | 'md';
+  /** Custom trigger (e.g. the sidebar item); default is the purple "+ جديد" button. */
+  renderTrigger?: (open: () => void) => ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<'choose' | 'activity'>('choose');
   const [, navigate] = useLocation();
@@ -26,7 +32,7 @@ export function NewWorkButton({ classes, classId, size = 'lg' }: { classes: Clas
 
   return (
     <>
-      <button
+      {renderTrigger ? renderTrigger(() => setOpen(true)) : <button
         type="button"
         onClick={() => setOpen(true)}
         data-testid="button-new-work"
@@ -37,7 +43,7 @@ export function NewWorkButton({ classes, classId, size = 'lg' }: { classes: Clas
       >
         <Plus className="h-4 w-4" />
         جديد
-      </button>
+      </button>}
       <Dialog open={open} onOpenChange={toggle}>
         <DialogContent className="max-w-md">
           {step === 'choose' ? (

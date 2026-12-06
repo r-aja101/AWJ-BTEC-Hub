@@ -4,10 +4,13 @@ import { useAuth } from '@/contexts/auth';
 import { ROLE_LABELS, isActive } from '@/lib/auth';
 import { NotificationBell } from './NotificationBell';
 import { AppLogo } from './AppLogo';
+import { MobileTopBar, useShell } from './AppSidebar';
 
 /** Top bar for signed-in pages: logo, who you are (opens "ملفي"), sign out. */
 export function AppHeader() {
   const { profile, school, signOut } = useAuth();
+  // Inside the sidebar layout the sidebar carries logo/name/sign-out; phones get the ☰ bar.
+  if (useShell()) return <MobileTopBar />;
   return (
     <header className="flex items-center justify-between gap-4">
       <Link href="/" aria-label="الرئيسية">

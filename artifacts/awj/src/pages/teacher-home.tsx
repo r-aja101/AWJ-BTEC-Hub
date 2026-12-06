@@ -12,10 +12,7 @@ import { useAuth } from '@/contexts/auth';
 import { supabase } from '@/lib/supabase';
 import { homePathFor, isActive } from '@/lib/auth';
 import type { ClassRow } from '@/lib/classes';
-
-type ClassWithCount = ClassRow & { class_members: { count: number }[] };
-
-const RADAR_CLASS_KEY = 'awj.radarClass';
+import { RADAR_CLASS_KEY, fetchTeacherClasses, setRadarClass, teacherClassesKey } from '@/lib/nav-data';
 
 /** Teacher home (/t): class radar on top, then "صفوفي" + create a class. */
 export default function TeacherHome() {
@@ -29,17 +26,9 @@ export default function TeacherHome() {
   }, [refreshProfile]);
 
   const classes = useQuery({
-    queryKey: ['my-classes-teacher', profile?.id],
+    queryKey: teacherClassesKey(profile?.id),
     enabled: !!profile?.id,
-    queryFn: async () => {
-      const { data, error } = await supabase!
-        .from('classes')
-        .select('*, class_members(count)')
-        .eq('teacher_id', profile!.id)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return data as ClassWithCount[];
-    },
+    queryFn: () => fetchTeacherClasses(profile!.id),
   });
 
   const [picked, setPicked] = useState(() => localStorage.getItem(RADAR_CLASS_KEY));
@@ -50,7 +39,7 @@ export default function TeacherHome() {
   const radarClass = list.find((c) => c.id === picked)?.id ?? list[0]?.id ?? null;
   function pick(id: string) {
     setPicked(id);
-    localStorage.setItem(RADAR_CLASS_KEY, id);
+    setRadarClass(id);
   }
 
   return (
@@ -106,7 +95,7 @@ export default function TeacherHome() {
       {radarClass && <ClassRadar key={radarClass} classId={radarClass} />}
 
       {classes.isLoading && <LoadingBlock rows={2} className="mt-8 sm:grid-cols-2" height="h-32" />}
-      {list.length > 0 && <h2 className="mt-12 font-display text-xl font-semibold">صفوفي</h2>}
+      {list.length > 0 && <h2 id="my-classes" className="mt-12 scroll-mt-6 font-display text-xl font-semibold">صفوفي</h2>}
       <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((c) => (
           <Link
