@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Bell, CalendarClock, Columns2, HelpCircle, Users } from 'lucide-react';
 import { BigStat, ProgressBar, STATUS_CLASSES, type StatusTone } from '@/components/shared';
 import { useRealtimeInserts } from '@/lib/notifications';
-import { fetchRadar, fetchRecent, reasonText, rowKey, worstPerOwner, type Radar, type RadarRow, type RecentSubmission } from '@/lib/radar';
+import { fetchRadar, fetchRecent, reasonText, rowKey, type Radar, type RadarRow, type RecentSubmission } from '@/lib/radar';
 import { formatShort } from '@/lib/submissions';
 import { cn } from '@/lib/utils';
 import { RadarDialogs, type RadarAction } from './RadarDialogs';
@@ -104,7 +104,6 @@ export function RadarView({
   const byTone = (t: StatusTone) => rows.filter((r) => r.color === t);
   const pending = rows.filter((r) => r.color === 'none').length;
   const assignments = radar.assignments;
-  const owners = worstPerOwner(rows);
   // the page's main action: the assignment with the most submissions waiting for grading
   const top = [...assignments].sort((x, y) => y.waiting_grade - x.waiting_grade)[0];
 
@@ -125,7 +124,7 @@ export function RadarView({
       )}
       <section data-tour="radar" className="mt-8 grid grid-cols-3 gap-2 sm:gap-3 animate-rise">
         {LISTS.map((l) => (
-          <BigStat key={l.tone} value={owners[l.tone]} label={l.label} tone={l.tone} testId={`radar-${l.tone}`} className="p-4 sm:p-7" />
+          <BigStat key={l.tone} value={byTone(l.tone).length} label={l.label} tone={l.tone} testId={`radar-${l.tone}`} className="p-4 sm:p-7" />
         ))}
       </section>
 
